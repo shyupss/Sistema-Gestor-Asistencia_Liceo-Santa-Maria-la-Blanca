@@ -2,10 +2,12 @@ import datetime
 import shutil
 import tempfile
 from io import BytesIO
+from pathlib import Path
 
 from openpyxl import load_workbook
 from django.test import TestCase
 from django.urls import reverse
+from django.core.files.uploadedfile import SimpleUploadedFile
 
 from academico.models import Alumno, Curso, EstadoMatricula, Matricula, PeriodoAcademico
 from alertas.models import Cargo, Funcionario
@@ -17,6 +19,7 @@ from asistencia.models import (
     Tipos_Asistencia,
 )
 from reportes.models import ReporteGenerado
+from reportes.services.retencion import expirar_archivos_reportes
 
 
 class VistaPreviaReportesTests(TestCase):
@@ -77,6 +80,91 @@ class VistaPreviaReportesTests(TestCase):
             {self.curso_a, self.curso_b},
         )
 
+    def test_rango_predeterminado_es_anio_completo_y_mensual_detalla_todos_los_meses(self):
+        respuesta = self.client.get(
+            reverse("reportes"),
+            {"reporte": "mensual"},
+        )
+
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(respuesta.context["semestre_seleccionado"], "3")
+        self.assertEqual(respuesta.context["fecha_inicio"], datetime.date(2026, 3, 1))
+        self.assertEqual(respuesta.context["fecha_fin"], datetime.date(2026, 12, 31))
+        self.assertEqual(len(respuesta.context["filas"]), 20)
+        self.assertEqual(respuesta.context["filas"][0][0], "Marzo")
+        self.assertEqual(respuesta.context["filas"][-1][0], "Diciembre")
+
+    def test_historial_se_pagina_y_conserva_los_filtros(self):
+        ReporteGenerado.objects.bulk_create([
+            ReporteGenerado(
+                nombre=f"Reporte de prueba {numero}",
+                tipo="planilla",
+                periodo=self.periodo,
+                semestre="3",
+            )
+            for numero in range(12)
+        ])
+
+        respuesta = self.client.get(
+            reverse("reportes"),
+            {
+                "page": "2",
+                "reporte": "mensual",
+                "anio": "2026",
+                "semestre": "3",
+                "curso": str(self.curso_a.pk),
+            },
+        )
+
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(respuesta.context["reportes_generados"].number, 2)
+        self.assertEqual(len(respuesta.context["reportes_generados"]), 2)
+        self.assertIn("page=1", respuesta.context["pagina_anterior_url"])
+        self.assertIn("reporte=mensual", respuesta.context["pagina_anterior_url"])
+        self.assertIn("curso=", respuesta.context["pagina_anterior_url"])
+        self.assertIsNone(respuesta.context["pagina_siguiente_url"])
+
+    def test_expira_archivo_tras_un_anio_y_conserva_el_registro(self):
+        media_root = tempfile.mkdtemp()
+        try:
+            with self.settings(MEDIA_ROOT=media_root):
+                antiguo = ReporteGenerado.objects.create(
+                    nombre="Reporte antiguo",
+                    tipo="planilla",
+                    periodo=self.periodo,
+                    semestre="3",
+                    estado="completado",
+                    creado_en=(
+                        datetime.datetime.now(datetime.timezone.utc)
+                        - datetime.timedelta(days=366)
+                    ),
+                    archivo=SimpleUploadedFile("antiguo.xlsx", b"contenido"),
+                )
+                archivo_antiguo = antiguo.archivo.path
+                reciente = ReporteGenerado.objects.create(
+                    nombre="Reporte reciente",
+                    tipo="planilla",
+                    periodo=self.periodo,
+                    semestre="3",
+                    estado="completado",
+                    archivo=SimpleUploadedFile("reciente.xlsx", b"contenido"),
+                )
+
+                self.assertEqual(expirar_archivos_reportes(), 1)
+
+                antiguo.refresh_from_db()
+                reciente.refresh_from_db()
+                self.assertEqual(antiguo.estado, "expirado")
+                self.assertFalse(antiguo.archivo)
+                self.assertFalse(Path(archivo_antiguo).exists())
+                self.assertEqual(reciente.estado, "completado")
+                self.assertTrue(reciente.archivo)
+
+                respuesta = self.client.get(reverse("reportes"))
+                self.assertContains(respuesta, "Archivo expirado")
+        finally:
+            shutil.rmtree(media_root, ignore_errors=True)
+
     def test_deseleccionar_todos_deja_vista_vacia_y_no_genera_reporte(self):
         respuesta = self.client.get(
             reverse("reportes"),
@@ -119,7 +207,8 @@ class VistaPreviaReportesTests(TestCase):
 
         self.assertEqual(respuesta.status_code, 200)
         self.assertEqual(respuesta.context["indicadores"][3][1], "0")
-        self.assertEqual(respuesta.context["filas"][0][-1], "Sin datos")
+        self.assertEqual(respuesta.context["filas"][0][-1], "")
+        self.assertIn("% Asistencia", respuesta.context["encabezados"])
 
     def test_anio_completo_considera_ambos_semestres(self):
         alumno = Matricula.objects.get(curso=self.curso_a).alumno
@@ -142,6 +231,7 @@ class VistaPreviaReportesTests(TestCase):
                 "anio": "2026",
                 "semestre": "3",
                 "curso": str(self.curso_a.pk),
+                "reporte": "semestral",
             },
         )
 
@@ -168,7 +258,7 @@ class VistaPreviaReportesTests(TestCase):
                 self.assertEqual(respuesta.status_code, 200)
                 contenido = b"".join(respuesta.streaming_content)
                 libro = load_workbook(BytesIO(contenido), read_only=True)
-                hoja = libro["Resumen semestral"]
+                hoja = libro["Resumen anual"]
                 self.assertIn("Año completo", hoja["A2"].value)
                 self.assertEqual(hoja["D4"].value, 2)
                 self.assertEqual(hoja["E4"].value, 1)
@@ -221,6 +311,30 @@ class VistaPreviaReportesTests(TestCase):
         self.assertEqual(respuesta.context["indicadores"][0][1], "100.0%")
 
     def test_generar_planilla_excel_crea_archivo_e_historial(self):
+        vista_previa = self.client.get(
+            reverse("reportes"),
+            {
+                "reporte": "planilla",
+                "anio": "2026",
+                "semestre": "1",
+                "curso": str(self.curso_a.pk),
+            },
+        )
+        self.assertEqual(
+            vista_previa.context["encabezados"][:5],
+            [
+                "Curso",
+                "N°",
+                "Fecha Matrícula",
+                "Fecha Retiro",
+                "Nombre Alumno",
+            ],
+        )
+        self.assertEqual(vista_previa.context["filas"][0][0], "I°A")
+        self.assertEqual(vista_previa.context["filas"][0][4], "Estudiante")
+        self.assertEqual(vista_previa.context["filas"][0][7:9], [1, 0])
+        self.assertEqual(vista_previa.context["filas"][0][-3:], [1, 0, "100.0%"])
+
         media_root = tempfile.mkdtemp()
         try:
             with self.settings(MEDIA_ROOT=media_root):
@@ -257,7 +371,118 @@ class VistaPreviaReportesTests(TestCase):
         finally:
             shutil.rmtree(media_root, ignore_errors=True)
 
+    def test_planilla_calcula_asistencia_desde_fecha_de_matricula(self):
+        alumno_nuevo = Alumno.objects.create(
+            nombre="Nuevo estudiante",
+            rut="33333333-3",
+        )
+        Matricula.objects.create(
+            alumno=alumno_nuevo,
+            curso=self.curso_a,
+            periodo=self.periodo,
+            estado_matricula=EstadoMatricula.objects.get(nombre="vigente"),
+            fecha_matricula=datetime.date(2026, 4, 2),
+        )
+        funcionario = Paso_Lista.objects.get(curso=self.curso_a).funcionario
+        tipo = Tipos_Asistencia.objects.get(nombre="Presente")
+        paso_despues_matricula = Paso_Lista.objects.create(
+            curso=self.curso_a,
+            funcionario=funcionario,
+            fecha=datetime.date(2026, 4, 3),
+        )
+        Asistencia_Alumnos.objects.create(
+            alumno=alumno_nuevo,
+            paso_lista=paso_despues_matricula,
+            tipo_asistencia=tipo,
+        )
+        Asistencia_Alumnos.objects.create(
+            alumno=alumno_nuevo,
+            paso_lista=Paso_Lista.objects.get(
+                curso=self.curso_a,
+                fecha=datetime.date(2026, 4, 1),
+            ),
+            tipo_asistencia=tipo,
+        )
+
+        media_root = tempfile.mkdtemp()
+        try:
+            with self.settings(MEDIA_ROOT=media_root):
+                respuesta = self.client.post(
+                    reverse("generar_reporte"),
+                    {
+                        "reporte": "planilla",
+                        "formato": "Excel",
+                        "anio": "2026",
+                        "semestre": "1",
+                        "curso": str(self.curso_a.pk),
+                    },
+                )
+
+                self.assertEqual(respuesta.status_code, 200)
+                contenido = b"".join(respuesta.streaming_content)
+                libro = load_workbook(BytesIO(contenido), read_only=True)
+                hoja = libro["IA"]
+                self.assertEqual(hoja.max_column, 15)
+                self.assertEqual(hoja["M2"].value, "Total Asistencia")
+                self.assertEqual(hoja["N2"].value, "Total Licencias")
+                self.assertEqual(hoja["O2"].value, "% Asistencia")
+                fila_alumno_nuevo = next(
+                    fila
+                    for fila in range(4, hoja.max_row + 1)
+                    if hoja.cell(row=fila, column=4).value == "Nuevo estudiante"
+                )
+                fila_alumno_existente = next(
+                    fila
+                    for fila in range(4, hoja.max_row + 1)
+                    if hoja.cell(row=fila, column=4).value == "Estudiante"
+                )
+                self.assertEqual(hoja.cell(row=fila_alumno_nuevo, column=7).value, 1)
+                self.assertEqual(hoja.cell(row=fila_alumno_existente, column=13).value, 1)
+                self.assertEqual(hoja.cell(row=fila_alumno_existente, column=15).value, 0.5)
+                self.assertEqual(hoja.cell(row=fila_alumno_nuevo, column=13).value, 1)
+                self.assertEqual(hoja.cell(row=fila_alumno_nuevo, column=15).value, 1)
+                self.assertEqual(
+                    hoja.cell(row=fila_alumno_nuevo, column=15).number_format,
+                    "0.0%",
+                )
+        finally:
+            shutil.rmtree(media_root, ignore_errors=True)
+
     def test_generar_reporte_mensual_crea_resumen_por_mes(self):
+        vista_previa = self.client.get(
+            reverse("reportes"),
+            {
+                "reporte": "mensual",
+                "anio": "2026",
+                "semestre": "1",
+                "curso": str(self.curso_a.pk),
+            },
+        )
+        self.assertEqual(
+            vista_previa.context["encabezados"],
+            [
+                "Mes",
+                "Curso",
+                "Profesor jefe",
+                "Alumnos",
+                "Días trabajados",
+                "Registros",
+                "Ausencias",
+                "% asistencia",
+            ],
+        )
+        self.assertEqual(vista_previa.context["filas"][1], [
+            "Abril",
+            "I°A",
+            "Sin asignar",
+            1,
+            1,
+            1,
+            0,
+            "100.0%",
+        ])
+        self.assertEqual(vista_previa.context["filas"][0][-1], "")
+
         media_root = tempfile.mkdtemp()
         try:
             with self.settings(MEDIA_ROOT=media_root):
@@ -284,6 +509,7 @@ class VistaPreviaReportesTests(TestCase):
                 self.assertEqual(hoja["F5"].value, 1)
                 self.assertEqual(hoja["G5"].value, 0)
                 self.assertEqual(hoja["H5"].value, 1)
+                self.assertIsNone(hoja["H4"].value)
 
                 reporte = ReporteGenerado.objects.get()
                 self.assertEqual(reporte.tipo, "mensual")
@@ -292,6 +518,24 @@ class VistaPreviaReportesTests(TestCase):
             shutil.rmtree(media_root, ignore_errors=True)
 
     def test_generar_reporte_semestral_crea_resumen_por_curso(self):
+        vista_previa = self.client.get(
+            reverse("reportes"),
+            {
+                "reporte": "semestral",
+                "anio": "2026",
+                "semestre": "1",
+                "curso": str(self.curso_a.pk),
+            },
+        )
+        self.assertEqual(
+            vista_previa.context["encabezados"],
+            ["Curso", "Profesor jefe", "Alumnos", "Días trab.", "% asist.", "Estado"],
+        )
+        self.assertEqual(
+            vista_previa.context["filas"][0],
+            ["I°A", "Sin asignar", 1, 1, "100.0%", "Óptimo"],
+        )
+
         media_root = tempfile.mkdtemp()
         try:
             with self.settings(MEDIA_ROOT=media_root):

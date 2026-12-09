@@ -16,6 +16,7 @@ class ReporteGenerado(models.Model):
         ("generando", "Generando"),
         ("completado", "Completado"),
         ("error", "Error"),
+        ("expirado", "Expirado"),
     )
 
     nombre = models.CharField(max_length=255)

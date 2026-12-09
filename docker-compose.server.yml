@@ -36,6 +36,8 @@ services:
     container_name: grupo7_frontend
     restart: unless-stopped
     env_file: .env
+    volumes:
+      - media:/app/media
     depends_on:
       grupo7_db:
         condition: service_healthy
@@ -49,6 +51,8 @@ services:
     container_name: grupo7_worker
     restart: unless-stopped
     env_file: .env
+    volumes:
+      - media:/app/media
     depends_on:
       grupo7_db:
         condition: service_healthy
@@ -58,8 +62,37 @@ services:
       - red_taller_software
     command: ["uv", "run", "celery", "-A", "project", "worker", "--loglevel=info"]
 
+  grupo7_beat:
+    image: ghcr.io/shyupss/sistema-gestor-asistencia_liceo-santa-maria-la-blanca:latest
+    container_name: grupo7_beat
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      RUN_DJANGO_INIT: "0"
+    volumes:
+      - media:/app/media
+    depends_on:
+      grupo7_db:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    networks:
+      - red_taller_software
+    command:
+      [
+        "uv",
+        "run",
+        "celery",
+        "-A",
+        "project",
+        "beat",
+        "--loglevel=info",
+        "--schedule=/tmp/celerybeat-schedule",
+      ]
+
 volumes:
   data:
+  media:
 
 networks:
   red_taller_software:

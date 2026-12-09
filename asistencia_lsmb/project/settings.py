@@ -169,6 +169,12 @@ CELERY_BROKER_URL = os.getenv("CELERY_BROKER_URL", "redis://redis:6379/0")
 CELERY_RESULT_BACKEND = os.getenv("CELERY_RESULT_BACKEND", CELERY_BROKER_URL)
 CELERY_TASK_TRACK_STARTED = True
 CELERY_RESULT_EXPIRES = 60 * 60 * 24
+CELERY_BEAT_SCHEDULE = {
+    "expirar-reportes-antiguos-diariamente": {
+        "task": "reportes.tasks.expirar_reportes_antiguos",
+        "schedule": 60 * 60 * 24,
+    },
+}
 
 # Habilita el botón y el comando "Preparar ambiente de prueba" (datos ficticios).
 # Apagado por defecto; las vistas de administración aún no tienen control de acceso.

@@ -1,3 +1,4 @@
+from django.core.paginator import Paginator
 from django.http import FileResponse, HttpResponseBadRequest
 from django.shortcuts import render
 from django.utils import timezone
@@ -8,13 +9,14 @@ from reportes.services.reportes_service import (
     generar_planilla_excel,
     generar_reporte_resumen_excel,
     nombre_rango,
+    preparar_tabla_vista_previa,
     preparar_vista_previa,
     resolver_filtros,
 )
 
 TIPOS_REPORTE = [
     ("planilla", "Planilla de asistencia", "Resumen por curso", "layout-grid"),
-    ("mensual", "Reporte mensual", "Detalle por mes del semestre", "calendar-days"),
+    ("mensual", "Reporte mensual", "Detalle por mes del período", "calendar-days"),
     ("semestral", "Resumen por período", "Indicadores por curso", "calendar-search"),
 ]
 
@@ -35,8 +37,29 @@ def pagina_reportes(request):
         cursos,
         cursos_seleccionados,
     )
+    encabezados, filas = preparar_tabla_vista_previa(
+        reporte_seleccionado,
+        periodo,
+        cursos_seleccionados,
+        vista_previa,
+    )
+    paginator = Paginator(
+        ReporteGenerado.objects.select_related("generado_por", "periodo").all(),
+        10,
+    )
+    pagina_reportes = paginator.get_page(request.GET.get("page"))
+    parametros_paginacion = request.GET.copy()
+    parametros_paginacion.pop("page", None)
+    pagina_anterior_url = pagina_siguiente_url = None
+    if pagina_reportes.has_previous():
+        parametros_paginacion["page"] = pagina_reportes.previous_page_number()
+        pagina_anterior_url = f"?{parametros_paginacion.urlencode()}"
+    if pagina_reportes.has_next():
+        parametros_paginacion["page"] = pagina_reportes.next_page_number()
+        pagina_siguiente_url = f"?{parametros_paginacion.urlencode()}"
 
     contexto = {
+        **vista_previa,
         "page_title": "Reportes",
         "fecha_hoy": fecha_hoy,
         "reporte_seleccionado": reporte_seleccionado,
@@ -46,13 +69,17 @@ def pagina_reportes(request):
         "semestre_seleccionado": semestre,
         "cursos": cursos,
         "cursos_seleccionados": cursos_seleccionados,
-        "encabezados": ["Curso", "Profesor jefe", "Alumnos", "Días trab.", "% asist.", "Estado"],
-        "hay_datos": bool(vista_previa["filas"]),
-        "reportes_generados": ReporteGenerado.objects.select_related(
-            "generado_por",
-            "periodo",
-        ).all(),
-        **vista_previa,
+        "encabezados": encabezados,
+        "filas": filas,
+        "hay_datos": bool(cursos_seleccionados),
+        "mensaje_vacio": (
+            "Selecciona al menos un curso para ver la información."
+            if not cursos_seleccionados
+            else "No hay alumnos para mostrar en los cursos seleccionados."
+        ),
+        "reportes_generados": pagina_reportes,
+        "pagina_anterior_url": pagina_anterior_url,
+        "pagina_siguiente_url": pagina_siguiente_url,
     }
     return render(request, "reportes/base.html", contexto)
 

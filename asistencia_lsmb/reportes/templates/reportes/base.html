@@ -12,7 +12,7 @@
         <h2 class="mb-3 text-sm font-bold text-azul">1. Tipo de reporte</h2>
         <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {% for tipo, titulo, descripcion, icono in tipos_reporte %}
-            <button type="button" @click="reporte = '{{ tipo }}'"
+            <button type="button" @click="reporte = '{{ tipo }}'; $nextTick(() => $refs.filterForm.requestSubmit())"
                 class="flex items-center gap-3 rounded-xl border-2 p-3 text-left transition"
                 :class="reporte === '{{ tipo }}' ? 'border-azul bg-azul-claro' : 'border-gris-claro hover:border-azul-suave'">
                 <i data-lucide="{{ icono }}" class="h-7 w-7 shrink-0 text-azul"></i>
@@ -29,7 +29,7 @@
         </div>
 
         <h2 class="mb-3 mt-6 text-sm font-bold text-azul">2. Filtros</h2>
-        <form method="get" class="rounded-xl border border-gris-claro p-3">
+        <form method="get" x-ref="filterForm" class="rounded-xl border border-gris-claro p-3">
             <input type="hidden" name="reporte" x-model="reporte">
             <input type="hidden" name="cursos_filtrados" value="1">
             <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -89,9 +89,9 @@
                 </div>
                 {% endfor %}
             </div>
-        <div class="mt-3 overflow-x-auto rounded-lg border border-gris-claro">
+        <div class="mt-3 max-h-[28rem] overflow-auto rounded-lg border border-gris-claro">
             <table class="w-full min-w-[600px] text-left text-xs">
-                <thead class="bg-gris-ultraclaro text-gris-texto">
+                <thead class="sticky top-0 z-10 bg-gris-ultraclaro text-gris-texto">
                     <tr>
                         {% for encabezado in encabezados %}
                         <th class="px-3 py-2 font-semibold">{{ encabezado }}</th>
@@ -105,7 +105,7 @@
                         {% endfor %}
                     </tr>
                     {% empty %}
-                    <tr><td colspan="6" class="px-3 py-4 text-center text-gris-texto">Selecciona al menos un curso para ver la información.</td></tr>
+                    <tr><td colspan="{{ encabezados|length }}" class="px-3 py-4 text-center text-gris-texto">{{ mensaje_vacio }}</td></tr>
                     {% endfor %}
                 </tbody>
             </table>
@@ -113,11 +113,11 @@
         <div class="mt-3 flex flex-col items-center justify-between gap-3 sm:flex-row">
             <span class="text-xs text-gris-texto">
                 {% if reporte_seleccionado == "mensual" %}
-                El Excel desglosa por mes el rango seleccionado.
+                Vista previa del detalle mensual que se incluirá en el Excel.
                 {% elif reporte_seleccionado == "semestral" %}
-                El Excel resume los indicadores por curso para el rango seleccionado.
+                Vista previa del resumen por curso que se incluirá en el Excel.
                 {% else %}
-                Vista previa de los cursos incluidos según los filtros aplicados.
+                Vista previa de los alumnos y datos que se incluirán en cada hoja del Excel.
                 {% endif %}
             </span>
             <form method="post" action="{% url 'generar_reporte' %}">
@@ -149,37 +149,58 @@
             <table class="w-full min-w-[520px] text-left text-xs">
                 <thead class="bg-gris-ultraclaro text-gris-texto">
                     <tr>
-                        <th class="px-3 py-2">Reporte</th>
-                        <th class="px-3 py-2">Generado por</th>
-                        <th class="px-3 py-2">Fecha</th>
-                        <th class="px-3 py-2">Estado</th>
-                        <th></th>
+                        <th class="w-[45%] px-3 py-2">Reporte</th>
+                        <th class="w-[25%] px-3 py-2">Fecha</th>
+                        <th class="w-[20%] px-3 py-2">Estado</th>
+                        <th class="w-[10%]"></th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-gris-claro text-negro-texto">
                     {% for reporte_generado in reportes_generados %}
                     <tr>
                         <td class="px-3 py-2">{{ reporte_generado.nombre }}</td>
-                        <td class="px-3 py-2">{{ reporte_generado.generado_por.nombre|default:"Sistema" }}</td>
                         <td class="px-3 py-2">{{ reporte_generado.creado_en|date:"d/m/Y H:i" }}</td>
                         <td class="px-3 py-2">
+                            {% if reporte_generado.estado == "expirado" %}
+                            <span class="rounded bg-gris-ultraclaro px-2 py-1 text-gris-texto">Expirado</span>
+                            {% else %}
                             <span class="rounded bg-verde-fondo px-2 py-1 text-verde-oscuro">
                             {{ reporte_generado.estado }}
                             </span>
+                            {% endif %}
                         </td>
                         <td class="px-3 py-2 text-right text-azul">
                             {% if reporte_generado.archivo %}
                             <a href="{{ reporte_generado.archivo.url }}" title="Descargar">
                             <i data-lucide="download" class="h-4 w-4"></i>
                             </a>
+                            {% elif reporte_generado.estado == "expirado" %}
+                            <span class="text-gris-texto">Archivo expirado</span>
                             {% endif %}
                         </td>
                     </tr>
                     {% empty %}
-                    <tr><td colspan="6" class="px-3 py-4 text-center text-gris-texto">Selecciona al menos un curso para ver la información.</td></tr>
+                    <tr><td colspan="4" class="px-3 py-4 text-center text-gris-texto">Aún no se han generado reportes.</td></tr>
                     {% endfor %}
                 </tbody>
             </table>
+        </div>
+        <div class="mt-3 flex flex-col items-center justify-between gap-2 text-xs text-gris-texto sm:flex-row">
+            <span>
+                Mostrando {{ reportes_generados.start_index }}–{{ reportes_generados.end_index }}
+                de {{ reportes_generados.paginator.count }} reportes
+            </span>
+            {% if reportes_generados.paginator.num_pages > 1 %}
+            <div class="flex items-center gap-3">
+                {% if pagina_anterior_url %}
+                <a href="{{ pagina_anterior_url }}" class="rounded-lg border border-gris-claro px-3 py-1 font-semibold text-azul hover:bg-azul-claro">Anterior</a>
+                {% endif %}
+                <span>Página {{ reportes_generados.number }} de {{ reportes_generados.paginator.num_pages }}</span>
+                {% if pagina_siguiente_url %}
+                <a href="{{ pagina_siguiente_url }}" class="rounded-lg border border-gris-claro px-3 py-1 font-semibold text-azul hover:bg-azul-claro">Siguiente</a>
+                {% endif %}
+            </div>
+            {% endif %}
         </div>
     </div>
 </section>

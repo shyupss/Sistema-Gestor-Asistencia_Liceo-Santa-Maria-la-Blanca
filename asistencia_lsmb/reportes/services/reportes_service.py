@@ -18,6 +18,11 @@ from reportes.queries.reportes_query import (
 from asistencia.models import Asistencia_Alumnos, Paso_Lista
 from academico.models import Matricula
 
+MESES_NOMBRE = (
+    "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
+    "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre",
+)
+
 
 def limite_semestre(periodo, semestre):
     """Devuelve el rango solicitado, acotado al período académico."""
@@ -51,9 +56,9 @@ def resolver_filtros(request, periodos):
     )
     periodo = anios.get(anio) or (periodos[0] if periodos else None)
 
-    semestre = parametros.get("semestre", "1")
+    semestre = parametros.get("semestre", "3")
     if semestre not in {"1", "2", "3"}:
-        semestre = "1"
+        semestre = "3"
 
     cursos = obtener_cursos(periodo)
     cursos_ids = {
@@ -194,12 +199,21 @@ def obtener_datos_planilla_curso(curso, fecha_inicio, fecha_fin):
         }
         for matricula in matriculas
     }
+    matriculas_por_alumno = {
+        matricula.alumno_id: matricula
+        for matricula in matriculas
+    }
     for asistencia in asistencias:
         mes = asistencia.paso_lista.fecha.month
         alumno_id = asistencia.alumno_id
-        if alumno_id not in conteos:
+        matricula = matriculas_por_alumno.get(alumno_id)
+        if matricula is None:
             continue
         clave_fecha = asistencia.paso_lista.fecha
+        if clave_fecha < matricula.fecha_matricula or (
+            matricula.fecha_termino and clave_fecha > matricula.fecha_termino
+        ):
+            continue
         if asistencia.tipo_asistencia.cuenta_como_ausencia:
             justificacion = asistencia.justificacion
             if (
@@ -230,7 +244,15 @@ def obtener_datos_planilla_curso(curso, fecha_inicio, fecha_fin):
             len(datos["licencias"])
             for datos in mensual.values()
         )
-        dias_total = sum(dias_trabajados.values())
+        dias_total = sum(
+            1
+            for fecha in fechas_trabajadas
+            if matricula.fecha_matricula <= fecha
+            and (
+                matricula.fecha_termino is None
+                or fecha <= matricula.fecha_termino
+            )
+        )
         porcentaje = (
             None
             if retirado or dias_total == 0
@@ -249,11 +271,167 @@ def obtener_datos_planilla_curso(curso, fecha_inicio, fecha_fin):
     return meses, dias_trabajados, filas
 
 
-def generar_planilla_excel(periodo, semestre, vista_previa, cursos):
-    meses_nombre = (
-        "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
-        "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre",
+def _columnas_meses(fecha_inicio, fecha_fin):
+    meses = []
+    cursor = date(fecha_inicio.year, fecha_inicio.month, 1)
+    while cursor <= date(fecha_fin.year, fecha_fin.month, 1):
+        meses.append(cursor.month)
+        if cursor.month == 12:
+            cursor = date(cursor.year + 1, 1, 1)
+        else:
+            cursor = date(cursor.year, cursor.month + 1, 1)
+    return meses
+
+
+def _valores_fila_planilla(fila, meses):
+    valores = [
+        fila["numero"],
+        fila["fecha_matricula"],
+        fila["fecha_retiro"],
+        fila["nombre"],
+    ]
+    for mes in meses:
+        datos = fila["mensual"][mes]
+        valores.extend((len(datos["asistidos"]), len(datos["licencias"])))
+    valores.extend((fila["asistidos"], fila["licencias"], fila["porcentaje"]))
+    return valores
+
+
+def preparar_tabla_vista_previa(tipo, periodo, cursos, resumen):
+    if not periodo:
+        if tipo == "planilla":
+            return ["Curso", "N°", "Fecha Matrícula", "Fecha Retiro", "Nombre Alumno"], []
+        if tipo == "mensual":
+            return [
+                "Mes", "Curso", "Profesor jefe", "Alumnos",
+                "Días trabajados", "Registros", "Ausencias", "% asistencia",
+            ], []
+        return [
+            "Curso", "Profesor jefe", "Alumnos", "Días trab.", "% asist.", "Estado",
+        ], []
+
+    if tipo == "planilla":
+        fecha_inicio, fecha_fin = resumen["fecha_inicio"], resumen["fecha_fin"]
+        meses = _columnas_meses(fecha_inicio, fecha_fin)
+        encabezados = [
+            "Curso",
+            "N°",
+            "Fecha Matrícula",
+            "Fecha Retiro",
+            "Nombre Alumno",
+        ]
+        for mes in meses:
+            encabezados.extend((
+                f"{MESES_NOMBRE[mes - 1]} - Días Asistidos",
+                f"{MESES_NOMBRE[mes - 1]} - Días Licencia",
+            ))
+        encabezados.extend(("Total Asistencia", "Total Licencias", "% Asistencia"))
+        filas = []
+        for curso in cursos:
+            _, _, filas_curso = obtener_datos_planilla_curso(
+                curso,
+                fecha_inicio,
+                fecha_fin,
+            )
+            nombre_curso = f"{curso.nivel_romano}°{curso.grupo}"
+            for fila in filas_curso:
+                valores = _valores_fila_planilla(fila, meses)
+                valores[1] = valores[1].strftime("%d/%m/%Y")
+                valores[2] = (
+                    valores[2].strftime("%d/%m/%Y")
+                    if valores[2]
+                    else ""
+                )
+                if isinstance(valores[-1], float):
+                    valores[-1] = f"{valores[-1] * 100:.1f}%"
+                elif valores[-1] is None:
+                    valores[-1] = ""
+                filas.append([nombre_curso, *valores])
+        return encabezados, filas
+
+    if tipo == "mensual":
+        encabezados, filas = preparar_filas_reporte_mensual(
+            periodo,
+            resumen["fecha_inicio"],
+            resumen["fecha_fin"],
+            cursos,
+        )
+        return encabezados, [
+            [
+                f"{valor * 100:.1f}%"
+                if index == len(fila) - 1 and isinstance(valor, float)
+                else ""
+                if index == len(fila) - 1 and valor is None
+                else valor
+                for index, valor in enumerate(fila)
+            ]
+            for fila in filas
+        ]
+
+    return (
+        ["Curso", "Profesor jefe", "Alumnos", "Días trab.", "% asist.", "Estado"],
+        resumen["filas"],
     )
+
+
+def preparar_filas_reporte_mensual(periodo, fecha_inicio, fecha_fin, cursos):
+    encabezados = [
+        "Mes",
+        "Curso",
+        "Profesor jefe",
+        "Alumnos",
+        "Días trabajados",
+        "Registros",
+        "Ausencias",
+        "% asistencia",
+    ]
+    resumen = obtener_resumen_por_mes(
+        periodo,
+        fecha_inicio,
+        fecha_fin,
+        cursos,
+    )
+    filas = []
+    cursor = date(fecha_inicio.year, fecha_inicio.month, 1)
+    while cursor <= date(fecha_fin.year, fecha_fin.month, 1):
+        mes_inicio = max(fecha_inicio, cursor)
+        if cursor.month == 12:
+            siguiente_mes = date(cursor.year + 1, 1, 1)
+        else:
+            siguiente_mes = date(cursor.year, cursor.month + 1, 1)
+        mes_fin = min(fecha_fin, date.fromordinal(siguiente_mes.toordinal() - 1))
+
+        for curso in cursos:
+            datos = resumen.get(
+                (curso.pk, cursor.month),
+                {"total": 0, "ausencias": 0, "dias": 0},
+            )
+            total = datos["total"]
+            porcentaje = (
+                (total - datos["ausencias"]) / total
+                if total
+                else None
+            )
+            filas.append([
+                MESES_NOMBRE[cursor.month - 1],
+                f"{curso.nivel_romano}°{curso.grupo}",
+                curso.profesor_jefe.nombre if curso.profesor_jefe else "Sin asignar",
+                contar_alumnos_por_curso(
+                    curso,
+                    periodo,
+                    mes_inicio,
+                    mes_fin,
+                ),
+                datos["dias"],
+                total,
+                datos["ausencias"],
+                porcentaje,
+            ])
+        cursor = siguiente_mes
+    return encabezados, filas
+
+
+def generar_planilla_excel(periodo, semestre, vista_previa, cursos):
     workbook = Workbook()
     workbook.remove(workbook.active)
 
@@ -295,10 +473,10 @@ def generar_planilla_excel(periodo, semestre, vista_previa, cursos):
         hoja["B2"] = "Fecha Matrícula"
         hoja["C2"] = "Fecha Retiro"
         hoja["D2"] = "Nombre Alumno"
-        encabezado_final = 4 + len(lista_meses) * 2 + 4
+        encabezado_final = 4 + len(lista_meses) * 2 + 3
         for mes in lista_meses:
             col = 5 + (lista_meses.index(mes) * 2)
-            hoja.cell(row=2, column=col, value=meses_nombre[mes - 1])
+            hoja.cell(row=2, column=col, value=MESES_NOMBRE[mes - 1])
             hoja.cell(row=2, column=col + 1, value="")
             hoja.merge_cells(
                 start_row=2,
@@ -307,9 +485,8 @@ def generar_planilla_excel(periodo, semestre, vista_previa, cursos):
                 end_column=col + 1,
             )
 
-        hoja.cell(row=2, column=encabezado_final - 3, value="Total Asistencia")
-        hoja.cell(row=2, column=encabezado_final - 2, value="Total Licencias")
-        hoja.cell(row=2, column=encabezado_final - 1, value="Justificaciones")
+        hoja.cell(row=2, column=encabezado_final - 2, value="Total Asistencia")
+        hoja.cell(row=2, column=encabezado_final - 1, value="Total Licencias")
         hoja.cell(row=2, column=encabezado_final, value="% Asistencia")
 
         hoja["A3"] = "N°"
@@ -320,9 +497,8 @@ def generar_planilla_excel(periodo, semestre, vista_previa, cursos):
             col = 5 + (lista_meses.index(mes) * 2)
             hoja.cell(row=3, column=col, value="Días Asistidos")
             hoja.cell(row=3, column=col + 1, value="Días Licencia")
-        hoja.cell(row=3, column=encabezado_final - 3, value="Total")
         hoja.cell(row=3, column=encabezado_final - 2, value="Total")
-        hoja.cell(row=3, column=encabezado_final - 1, value="Cantidad")
+        hoja.cell(row=3, column=encabezado_final - 1, value="Total")
         hoja.cell(row=3, column=encabezado_final, value="%")
 
         for mes in lista_meses:
@@ -347,25 +523,10 @@ def generar_planilla_excel(periodo, semestre, vista_previa, cursos):
                 )
 
         for fila_numero, fila in enumerate(filas, start=4):
-            hoja.cell(row=fila_numero, column=1, value=fila["numero"])
-            hoja.cell(row=fila_numero, column=2, value=fila["fecha_matricula"])
-            hoja.cell(row=fila_numero, column=3, value=fila["fecha_retiro"])
-            hoja.cell(row=fila_numero, column=4, value=fila["nombre"])
-            for mes in lista_meses:
-                col = 5 + (lista_meses.index(mes) * 2)
-                datos = fila["mensual"][mes]
-                hoja.cell(row=fila_numero, column=col, value=len(datos["asistidos"]))
-                hoja.cell(row=fila_numero, column=col + 1, value=len(datos["licencias"]))
-            hoja.cell(row=fila_numero, column=encabezado_final - 3, value=fila["asistidos"])
-            hoja.cell(row=fila_numero, column=encabezado_final - 2, value=fila["licencias"])
-            hoja.cell(row=fila_numero, column=encabezado_final - 1, value=fila["licencias"])
-            porcentaje = fila["porcentaje"]
-            hoja.cell(
-                row=fila_numero,
-                column=encabezado_final,
-                value=porcentaje,
-            )
-            if isinstance(porcentaje, float):
+            valores = _valores_fila_planilla(fila, lista_meses)
+            for columna, valor in enumerate(valores, start=1):
+                hoja.cell(row=fila_numero, column=columna, value=valor)
+            if isinstance(valores[-1], float):
                 hoja.cell(row=fila_numero, column=encabezado_final).number_format = "0.0%"
 
             for columna in range(1, encabezado_final + 1):
@@ -382,7 +543,7 @@ def generar_planilla_excel(periodo, semestre, vista_previa, cursos):
             hoja.column_dimensions[get_column_letter(columna)].width = ancho
         for columna in range(5, encabezado_final + 1):
             hoja.column_dimensions[get_column_letter(columna)].width = (
-                17 if columna >= encabezado_final - 3 else 12
+                17 if columna >= encabezado_final - 2 else 12
             )
         hoja.auto_filter.ref = f"A3:{get_column_letter(encabezado_final)}{3 + len(filas)}"
 
@@ -404,65 +565,14 @@ def generar_reporte_resumen_excel(
 ):
     fecha_inicio = vista_previa["fecha_inicio"]
     fecha_fin = vista_previa["fecha_fin"]
-    meses_nombre = (
-        "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
-        "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre",
-    )
 
     if tipo == "mensual":
-        encabezados = [
-            "Mes",
-            "Curso",
-            "Profesor jefe",
-            "Alumnos",
-            "Días trabajados",
-            "Registros",
-            "Ausencias",
-            "% asistencia",
-        ]
-        resumen = obtener_resumen_por_mes(
+        encabezados, filas = preparar_filas_reporte_mensual(
             periodo,
             fecha_inicio,
             fecha_fin,
             cursos,
         )
-        filas = []
-        cursor = date(fecha_inicio.year, fecha_inicio.month, 1)
-        while cursor <= date(fecha_fin.year, fecha_fin.month, 1):
-            mes_inicio = max(fecha_inicio, cursor)
-            if cursor.month == 12:
-                siguiente_mes = date(cursor.year + 1, 1, 1)
-            else:
-                siguiente_mes = date(cursor.year, cursor.month + 1, 1)
-            mes_fin = min(fecha_fin, date.fromordinal(siguiente_mes.toordinal() - 1))
-
-            for curso in cursos:
-                datos = resumen.get(
-                    (curso.pk, cursor.month),
-                    {"total": 0, "ausencias": 0, "dias": 0},
-                )
-                total = datos["total"]
-                porcentaje = (
-                    (total - datos["ausencias"]) / total
-                    if total
-                    else None
-                )
-                filas.append([
-                    meses_nombre[cursor.month - 1],
-                    f"{curso.nivel_romano}°{curso.grupo}",
-                    curso.profesor_jefe.nombre if curso.profesor_jefe else "Sin asignar",
-                    contar_alumnos_por_curso(
-                        curso,
-                        periodo,
-                        mes_inicio,
-                        mes_fin,
-                    ),
-                    datos["dias"],
-                    total,
-                    datos["ausencias"],
-                    porcentaje,
-                ])
-            cursor = siguiente_mes
     elif tipo == "semestral":
         encabezados = [
             "Curso",
@@ -492,7 +602,10 @@ def generar_reporte_resumen_excel(
 
     workbook = Workbook()
     hoja = workbook.active
-    hoja.title = "Resumen mensual" if tipo == "mensual" else "Resumen semestral"
+    if tipo == "mensual":
+        hoja.title = "Resumen mensual"
+    else:
+        hoja.title = "Resumen anual" if semestre == "3" else "Resumen semestral"
     hoja.sheet_view.showGridLines = False
     hoja.freeze_panes = "A4"
     hoja.merge_cells(start_row=1, start_column=1, end_row=1, end_column=len(encabezados))

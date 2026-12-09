@@ -29,7 +29,8 @@ COPY --chown=web-user:web-user . .
 
 # crear la carpeta de estáticos con permisos para web-user
 # (no existe en el repo, collectstatic la necesita en runtime)
-RUN mkdir -p /app/staticfiles && chown web-user:web-user /app/staticfiles
+RUN mkdir -p /app/staticfiles /app/media \
+    && chown web-user:web-user /app/staticfiles /app/media
 
 # 2. copiar y hacer ejecutable el entrypoint FUERA de /app para que el
 # volumen bind-mount (./asistencia_lsmb:/app) no lo sobreescriba en runtime
