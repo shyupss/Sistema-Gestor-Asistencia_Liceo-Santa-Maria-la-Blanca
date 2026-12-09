@@ -1,0 +1,17 @@
+{% comment %}
+    Switch "Emite alerta" de un nivel, con el texto Sí/No al lado. Se usa dentro del x-for de niveles
+    (variable `nivel` del componente configAlertas), tanto en la tabla como en las tarjetas mobile.
+{% endcomment %}
+<span class="inline-flex items-center gap-2">
+    <button type="button" role="switch" :aria-checked="nivel.emite_alerta"
+        :aria-label="'Emite alerta: ' + nivel.nombre"
+        @click="nivel.emite_alerta = !nivel.emite_alerta"
+        class="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors
+        focus:outline-none focus-visible:ring-2 focus-visible:ring-azul/40"
+        :class="nivel.emite_alerta ? 'bg-azul' : 'bg-gris-iconos'"
+    >
+        <span class="inline-block h-4 w-4 rounded-full bg-blanco shadow transition-transform motion-reduce:transition-none"
+            :class="nivel.emite_alerta ? 'translate-x-[1.125rem]' : 'translate-x-0.5'"></span>
+    </button>
+    <span class="w-5 text-sm text-negro-texto" x-text="nivel.emite_alerta ? 'Sí' : 'No'"></span>
+</span>

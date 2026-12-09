@@ -1,0 +1,79 @@
+{% comment %}
+    Menú único de la página: lo abren el "+" de "Notificar a" de cada nivel, el cuadro de color de cada nivel y los
+    "+" de cada grupo de Destinatarios. Desktop: burbuja de diálogo junto al botón, con una flecha que le apunta
+    (debajo del botón, o encima si abajo no cabe). Mobile: hoja inferior con fondo oscuro.
+    Estado y métodos: componente configAlertas (static/alertas/js/configuracion.js), sección "Menús".
+    Es `position: fixed` en ambos tamaños. En desktop, reubicarMenu() escribe directo en este elemento left, top o
+    bottom, max-height, transform-origin y la variable --menu-flecha (la posición horizontal de la flecha). No depende
+    de que ningún contenedor sea `relative`.
+    Capas: barra de cambios z-40, navbar inferior z-50, fondo z-[60], menú z-[70].
+    El contenido de cada tipo está en menu-destinatarios.html, menu-color.html y menu-correo.html.
+{% endcomment %}
+
+<!-- Fondo: en mobile oscurece la página; en desktop es transparente y solo captura el clic para cerrar -->
+<div x-show="menu.abierto" x-cloak @click="cerrarMenu()" aria-hidden="true"
+    x-transition:enter="transition-opacity duration-200 motion-reduce:duration-0"
+    x-transition:enter-start="opacity-0"
+    x-transition:enter-end="opacity-100"
+    x-transition:leave="transition-opacity duration-150 motion-reduce:duration-0"
+    x-transition:leave-start="opacity-100"
+    x-transition:leave-end="opacity-0"
+    class="fixed inset-0 z-[60] bg-black/40 lg:bg-transparent"
+></div>
+
+<div x-ref="panelMenu" x-show="menu.abierto" x-cloak role="dialog" aria-modal="true" :aria-label="tituloMenu"
+    :aria-describedby="subtituloMenu ? 'menu-subtitulo' : null" tabindex="-1"
+    @keydown.escape.window="cerrarMenu()"
+    @keydown.tab="atraparFoco($event)"
+    @resize.window="reubicarMenu()"
+    @scroll.window.capture.passive="reubicarMenu(true)"
+    x-transition:enter="transition duration-200 ease-out motion-reduce:duration-0"
+    x-transition:enter-start="translate-y-full opacity-0 lg:translate-y-0 lg:scale-95"
+    x-transition:enter-end="translate-y-0 opacity-100 lg:scale-100"
+    x-transition:leave="transition duration-150 ease-in motion-reduce:duration-0"
+    x-transition:leave-start="translate-y-0 opacity-100 lg:scale-100"
+    x-transition:leave-end="translate-y-full opacity-0 lg:translate-y-0 lg:scale-95"
+    class="fixed inset-x-0 bottom-0 z-[70] flex max-h-[85vh] flex-col rounded-t-2xl bg-blanco shadow-2xl focus:outline-none
+    lg:inset-x-auto lg:bottom-auto lg:max-h-none lg:rounded-xl lg:border lg:border-gris-claro lg:shadow-xl"
+    :class="{
+        'lg:w-[25rem]': menu.tipo === 'color',
+        'lg:w-[27.5rem]': menu.tipo === 'notificar' || menu.tipo === 'rol' || menu.tipo === 'funcionario',
+        'lg:w-[22rem]': menu.tipo === 'correo',
+    }"
+>
+    <!-- Flecha de la burbuja hacia el botón que lo abrió (solo desktop): arriba del panel si éste queda debajo del
+         botón, abajo del panel si queda encima. Su posición horizontal es --menu-flecha. -->
+    <span class="pointer-events-none absolute hidden h-3 w-3 -translate-x-1/2 rotate-45 border-gris-claro bg-blanco lg:block"
+        :class="menu.lado === 'arriba' ? '-bottom-1.5 border-b border-r' : '-top-1.5 border-l border-t'"
+        style="left: var(--menu-flecha, 3rem)" aria-hidden="true"></span>
+
+    <!-- Asa de la hoja (solo mobile; decorativa) -->
+    <div class="flex justify-center pt-2.5 lg:hidden" aria-hidden="true">
+        <span class="h-1 w-10 rounded-full bg-gris-iconos/60"></span>
+    </div>
+
+    <!-- Cabecera -->
+    <div class="flex items-start justify-between gap-3 px-5 pb-3 pt-3 lg:pt-4">
+        <div class="min-w-0">
+            <h2 class="text-base font-semibold text-negro-texto" x-text="tituloMenu"></h2>
+            <p id="menu-subtitulo" x-show="subtituloMenu" x-text="subtituloMenu" class="mt-0.5 truncate text-xs text-gris-texto"></p>
+        </div>
+        <button type="button" @click="cerrarMenu()" aria-label="Cerrar"
+            class="-mr-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-gris-texto transition-colors
+            hover:bg-gris-ultraclaro hover:text-negro-texto focus:outline-none focus-visible:ring-2 focus-visible:ring-azul"
+        >
+            <i data-lucide="x" class="h-5 w-5"></i>
+        </button>
+    </div>
+
+    <!-- Contenido según el tipo de menú (cada bloque es un único elemento raíz) -->
+    <template x-if="menu.tipo === 'notificar' || menu.tipo === 'rol' || menu.tipo === 'funcionario'">
+        {% include 'alertas/components/configuracion/menu-destinatarios.html' %}
+    </template>
+    <template x-if="menu.tipo === 'color'">
+        {% include 'alertas/components/configuracion/menu-color.html' %}
+    </template>
+    <template x-if="menu.tipo === 'correo'">
+        {% include 'alertas/components/configuracion/menu-correo.html' %}
+    </template>
+</div>

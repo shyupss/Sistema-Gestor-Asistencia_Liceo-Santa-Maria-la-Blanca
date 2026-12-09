@@ -1,0 +1,35 @@
+{% comment %}
+    Un grupo de destinatarios: chips removibles y botón "+".
+    Parámetros: clave ('roles' | 'funcionarios' | 'correos'), titulo, icono (Lucide, fijo por grupo), etiqueta (para aria).
+    Los chips salen de itemsDestinatarios(clave) del componente padre (configAlertas); el "+" abre el menú de menus.html.
+    Foco: al quitar un chip, enfocarMas() lleva el foco al "+" (data-chips / data-mas).
+{% endcomment %}
+<div role="group" aria-labelledby="grupo-{{ clave }}-titulo">
+    <p id="grupo-{{ clave }}-titulo" class="mb-1.5 text-xs text-negro-texto">{{ titulo }}</p>
+    <div data-chips class="flex flex-wrap items-center gap-1.5">
+        <template x-for="item in itemsDestinatarios('{{ clave }}')" :key="item.valor">
+            <span class="inline-flex max-w-full items-center gap-1 rounded-full bg-azul-fondo py-1 pl-2.5 pr-1.5 text-xs font-medium text-azul-oscuro">
+                <i data-lucide="{{ icono }}" class="h-3.5 w-3.5 shrink-0 text-azul"></i>
+                <span class="truncate" x-text="item.texto"></span>
+                <button type="button" @click="enfocarMas($el); quitarDestinatario('{{ clave }}', item.valor)"
+                    :aria-label="'Quitar ' + item.texto"
+                    class="flex h-4 w-4 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-azul-contraste focus:outline-none focus:ring-1 focus:ring-azul"
+                >
+                    <i data-lucide="x" class="h-3 w-3"></i>
+                </button>
+            </span>
+        </template>
+
+        <span x-show="!estado.destinatarios.{{ clave }}.length" x-cloak class="text-xs text-gris-texto">Sin destinatarios</span>
+
+        <!-- Abre el menú para agregar (roles, funcionarios o correo; ver menus.html) -->
+        <button type="button" data-mas aria-label="Agregar {{ etiqueta }}"
+            @click="abrirMenu(menuDeGrupo('{{ clave }}'), $el)"
+            aria-haspopup="dialog" :aria-expanded="menu.abierto && menu.tipo === menuDeGrupo('{{ clave }}')"
+            class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-azul-fondo text-azul transition-colors
+            hover:bg-azul-contraste focus:outline-none focus:ring-1 focus:ring-azul"
+        >
+            <i data-lucide="plus" class="h-3.5 w-3.5"></i>
+        </button>
+    </div>
+</div>

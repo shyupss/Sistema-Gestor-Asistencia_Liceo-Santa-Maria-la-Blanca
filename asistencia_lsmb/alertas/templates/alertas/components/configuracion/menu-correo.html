@@ -1,0 +1,43 @@
+{% comment %}
+    Contenido del menú para agregar un correo externo ("+" de "Por correo" en Destinatarios).
+    Se agrega con Enter o con el botón; valida el formato y rechaza duplicados. Al agregar, el menú se cierra
+    y el correo aparece como chip. Estado y métodos: componente configAlertas (correoNuevo, errorCorreo, agregarCorreo).
+    Es el contenido de un <template x-if> de menus.html.
+{% endcomment %}
+<div class="flex min-h-0 flex-1 flex-col">
+    <div data-cuerpo-menu class="min-h-0 flex-1 overflow-y-auto border-t border-gris-claro px-5 py-4">
+        <label for="correo-nuevo" class="mb-1 block text-xs text-gris-texto">Correo electrónico</label>
+        <div class="relative">
+            <span class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-gris-texto">
+                <i data-lucide="mail" class="h-4 w-4"></i>
+            </span>
+            <input type="text" id="correo-nuevo" inputmode="email" autocomplete="off" autocapitalize="none" spellcheck="false"
+                maxlength="254" placeholder="nombre@dominio.cl"
+                x-model="correoNuevo" @input="errorCorreo = ''" @keydown.enter.prevent="agregarCorreo()"
+                :aria-invalid="errorCorreo ? 'true' : 'false'"
+                :aria-describedby="errorCorreo ? 'correo-error' : null"
+                class="w-full rounded-lg border bg-blanco py-2.5 pl-9 pr-3 text-sm text-negro-texto placeholder:text-gris-texto
+                focus:border-azul focus:outline-none focus:ring-1 focus:ring-azul"
+                :class="errorCorreo ? 'border-rojo focus:border-rojo focus:ring-rojo' : 'border-gris-iconos'"
+            >
+        </div>
+        <p id="correo-error" x-show="errorCorreo" x-cloak x-text="errorCorreo" role="alert" class="mt-1.5 text-xs text-rojo"></p>
+        <p x-show="!errorCorreo" class="mt-1.5 text-xs text-gris-texto">Para personas que no están en el sistema, por ejemplo la dirección del liceo.</p>
+    </div>
+
+    <div class="flex items-center justify-end gap-2 border-t border-gris-claro px-5 py-3">
+        <button type="button" @click="cerrarMenu()"
+            class="rounded-lg border border-azul bg-blanco px-3.5 py-1.5 text-sm font-medium text-azul transition-colors
+            hover:bg-azul-claro focus:outline-none focus:ring-1 focus:ring-azul"
+        >
+            Cancelar
+        </button>
+        <button type="button" @click="agregarCorreo()" :disabled="!correoNuevo.trim()"
+            class="rounded-lg bg-azul px-4 py-1.5 text-sm font-semibold text-blanco transition-colors
+            hover:bg-azul-oscuro focus:outline-none focus:ring-2 focus:ring-azul/40
+            disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-azul"
+        >
+            Agregar
+        </button>
+    </div>
+</div>

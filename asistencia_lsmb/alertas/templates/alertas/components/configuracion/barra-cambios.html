@@ -1,0 +1,49 @@
+{% comment %}
+    Barra flotante "Se han realizado cambios" (estilo Discord). Usa del componente configAlertas:
+    hayCambios, hayErrores, guardando, errorGuardado, descartar() y guardar().
+    Desktop: centrada abajo. Mobile: casi a ancho completo y por encima del navbar inferior
+    (bottom 5.25rem ≈ alto del navbar inferior, ~4.4rem, más un margen; ajustar si ese navbar cambia).
+    Sube desde abajo al aparecer y baja al desaparecer (~300 ms; sin animación con prefers-reduced-motion).
+    z-40: debajo del navbar inferior (z-50) y de los sheets/popovers de las etapas siguientes.
+{% endcomment %}
+
+<!-- Reserva espacio al final de la página para que la barra no tape el contenido -->
+<div x-show="hayCambios" x-cloak aria-hidden="true" class="h-20 lg:h-16"></div>
+
+<div class="pointer-events-none fixed inset-x-0 bottom-[5.25rem] z-40 px-4 lg:bottom-4">
+    <div x-show="hayCambios" x-cloak
+        x-transition:enter="transition ease-out duration-300 motion-reduce:duration-0"
+        x-transition:enter-start="translate-y-full opacity-0"
+        x-transition:enter-end="translate-y-0 opacity-100"
+        x-transition:leave="transition ease-in duration-300 motion-reduce:duration-0"
+        x-transition:leave-start="translate-y-0 opacity-100"
+        x-transition:leave-end="translate-y-full opacity-0"
+        role="region" aria-label="Cambios sin guardar"
+        class="pointer-events-auto mx-auto flex max-w-lg flex-col gap-3 rounded-lg border border-azul-suave bg-blanco-tarjeta p-3 shadow-lg
+        sm:flex-row sm:items-center sm:justify-between"
+    >
+        <div class="min-w-0">
+            <p class="text-sm font-semibold text-azul-oscuro">Se han realizado cambios</p>
+            <p x-show="errorGuardado" x-cloak x-text="errorGuardado" role="alert" class="mt-0.5 text-xs text-rojo"></p>
+            <p x-show="hayErrores && !errorGuardado" x-cloak class="mt-0.5 text-xs text-rojo">Corrige los errores para poder guardar.</p>
+        </div>
+
+        <div class="flex justify-end gap-2">
+            <button type="button" @click="descartar()" :disabled="guardando"
+                class="rounded-lg border border-azul bg-blanco px-3.5 py-1.5 text-sm font-medium text-azul transition-colors
+                hover:bg-azul-claro focus:outline-none focus:ring-1 focus:ring-azul
+                disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-blanco"
+            >
+                Descartar
+            </button>
+            <button type="button" @click="guardar()" :disabled="guardando || hayErrores"
+                class="inline-flex items-center gap-1.5 rounded-lg bg-azul px-3.5 py-1.5 text-sm font-semibold text-blanco transition-colors
+                hover:bg-azul-oscuro focus:outline-none focus:ring-2 focus:ring-azul/40
+                disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-azul"
+            >
+                <i data-lucide="save" class="h-4 w-4"></i>
+                <span x-text="guardando ? 'Guardando…' : 'Guardar'"></span>
+            </button>
+        </div>
+    </div>
+</div>

@@ -1,0 +1,111 @@
+{% comment %}
+    Niveles de umbral en desktop: una fila por nivel. En mobile se usa tarjetas-niveles.html.
+    Estado y métodos: componente configAlertas (static/alertas/js/configuracion.js).
+    Las filas se reordenan arrastrando el asa de la izquierda (SortableJS, iniciarOrden) o con las flechas ↑/↓
+    sobre el asa. Dentro del x-for, `nivel` e `i` son el nivel y su posición.
+{% endcomment %}
+<table class="hidden w-full text-left text-sm lg:table">
+    <thead class="border-b border-gris-claro text-xs uppercase text-gris-texto">
+        <tr>
+            <th scope="col" class="w-10 py-3 pl-3 pr-0"><span class="sr-only">Reordenar</span></th>
+            <th scope="col" class="px-3 py-3">Nivel</th>
+            <th scope="col" class="w-32 px-3 py-3">Desde</th>
+            <th scope="col" class="w-24 px-3 py-3">Hasta</th>
+            <th scope="col" class="w-40 px-3 py-3">Emite alerta</th>
+            <th scope="col" class="px-3 py-3">Notificar a</th>
+            <th scope="col" class="w-12 px-3 py-3"><span class="sr-only">Acciones</span></th>
+        </tr>
+    </thead>
+    <tbody class="divide-y divide-gris-claro" x-init="iniciarOrden($el, 'desktop')">
+        <template x-for="(nivel, i) in estado.niveles" :key="nivel.id">
+            <tr class="align-middle" data-nivel>
+                <!-- Asa para reordenar. Es un <span> y no un <button>: Firefox no inicia el arrastre desde un botón -->
+                <td class="w-10 py-3 pl-3 pr-0">
+                    <span role="button" tabindex="0" :data-id="nivel.id"
+                        :aria-label="'Reordenar el nivel ' + nivel.nombre + ': usa las flechas arriba y abajo para moverlo'"
+                        title="Arrastra para reordenar. Los porcentajes se quedan en su posición."
+                        @keydown.up.prevent="moverConTeclado(i, -1)"
+                        @keydown.down.prevent="moverConTeclado(i, 1)"
+                        class="asa-orden flex h-8 w-7 cursor-grab touch-none items-center justify-center rounded text-gris-iconos transition-colors
+                        hover:text-azul active:cursor-grabbing focus:outline-none focus-visible:ring-2 focus-visible:ring-azul"
+                    >
+                        <i data-lucide="grip-vertical" class="h-4 w-4"></i>
+                    </span>
+                </td>
+
+                <!-- Nivel: color + nombre -->
+                <td class="px-3 py-3">
+                    <div class="flex items-center gap-2">
+                        <!-- Abre el menú de color. El cuadro usa el tono DEFAULT de la familia -->
+                        <button type="button" :aria-label="'Color del nivel ' + nivel.nombre"
+                            @click="abrirMenu('color', $el, nivel.id)"
+                            aria-haspopup="dialog" :aria-expanded="menu.abierto && menu.tipo === 'color' && menu.nivelId === nivel.id"
+                            class="h-6 w-6 shrink-0 cursor-pointer rounded-md ring-1 ring-black/10 transition hover:ring-2 hover:ring-azul/50
+                            focus:outline-none focus-visible:ring-2 focus-visible:ring-azul"
+                            :style="{ backgroundColor: tono(nivel.color) }"
+                        ></button>
+                        <input type="text" maxlength="20" autocomplete="off" x-model="nivel.nombre"
+                            :aria-label="'Nombre del nivel ' + (i + 1)"
+                            :aria-invalid="errorNombre(i) ? 'true' : 'false'"
+                            class="w-full min-w-0 rounded-lg border bg-blanco px-3 py-2 text-sm text-negro-texto
+                            focus:border-azul focus:outline-none focus:ring-1 focus:ring-azul"
+                            :class="errorNombre(i) ? 'border-rojo focus:border-rojo focus:ring-rojo' : 'border-gris-iconos'"
+                        >
+                    </div>
+                </td>
+
+                <!-- Desde (editable; el primer nivel está fijo en 0). Texto numérico: ver alEscribirDesde -->
+                <td class="px-3 py-3">
+                    <div class="relative w-24">
+                        <input type="text" inputmode="numeric" maxlength="6" autocomplete="off"
+                            x-effect="mostrarDesde($el, nivel.desde)"
+                            @input="alEscribirDesde(nivel, $event.target)"
+                            @blur="mostrarDesde($el, nivel.desde, true)"
+                            :disabled="i === 0"
+                            :aria-label="'Desde (porcentaje), nivel ' + nivel.nombre"
+                            :aria-invalid="errorDesde(i) ? 'true' : 'false'"
+                            class="w-full rounded-lg border py-2 pl-3 pr-7 text-sm text-negro-texto transition-colors duration-700 motion-reduce:transition-none
+                            focus:border-azul focus:outline-none focus:ring-1 focus:ring-azul
+                            disabled:cursor-not-allowed disabled:text-gris-texto"
+                            :class="[
+                                errorDesde(i) ? 'border-rojo focus:border-rojo focus:ring-rojo' : 'border-gris-iconos',
+                                resaltados[nivel.id]?.desde ? 'bg-azul-fondo disabled:bg-azul-fondo' : 'bg-blanco disabled:bg-gris-ultraclaro',
+                            ]"
+                        >
+                        <span class="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm text-gris-texto">%</span>
+                    </div>
+                </td>
+
+                <!-- Hasta (derivado: empieza donde comienza el nivel siguiente) -->
+                <td class="px-3 py-3 tabular-nums text-gris-texto">
+                    <span class="rounded px-1.5 py-0.5 transition-colors duration-700 motion-reduce:transition-none"
+                        :class="resaltados[nivel.id]?.hasta ? 'bg-azul-fondo text-azul-oscuro' : ''"
+                        x-text="textoHasta(i)"></span>
+                </td>
+
+                <!-- Emite alerta -->
+                <td class="px-3 py-3">
+                    {% include 'alertas/components/configuracion/switch-alerta.html' %}
+                </td>
+
+                <!-- Notificar a -->
+                <td class="px-3 py-3">
+                    {% include 'alertas/components/configuracion/chips-notificar.html' %}
+                </td>
+
+                <!-- Eliminar -->
+                <td class="px-3 py-3 text-right">
+                    <button type="button" @click="eliminarNivel(i)" :disabled="!puedeEliminarNivel"
+                        :aria-label="'Eliminar nivel ' + nivel.nombre"
+                        :title="puedeEliminarNivel ? 'Eliminar nivel' : 'Debe haber al menos 2 niveles'"
+                        class="inline-flex h-8 w-8 items-center justify-center rounded-lg text-gris-texto transition-colors
+                        hover:bg-rojo-claro hover:text-rojo focus:outline-none focus-visible:ring-2 focus-visible:ring-rojo/40
+                        disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-gris-texto"
+                    >
+                        <i data-lucide="trash-2" class="h-4 w-4"></i>
+                    </button>
+                </td>
+            </tr>
+        </template>
+    </tbody>
+</table>
