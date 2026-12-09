@@ -1,16 +1,59 @@
 {% extends 'base.html' %}
+{% load static %}
 
-{% block title %}{{page_title}}{% endblock %}
+{% block title %}{{ page_title }}{% endblock %}
 
 {% block content %}
 
+<!-- SortableJS para reordenar los niveles de umbral arrastrando -->
+<script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.7/Sortable.min.js"></script>
+<script src="{% static 'alertas/js/configuracion.js' %}"></script>
+{{ datos_config|json_script:"datos-config-alertas" }}
+
 <!-- Contenedor principal del contenido -->
-<div class="mx-auto max-w-[98%] lg:max-w-[90%] px-4 py-5 sm:px-6 sm:py-8">
+<div class="relative mx-auto max-w-[98%] lg:max-w-[90%] px-4 py-5 sm:px-6 sm:py-8" x-data="configAlertas">
+
     <!-- Encabezado -->
-    {% include 'components/global/child_page_title.html' with parent_page_title=volver_label url=volver_url %}
-    
-    <!-- Contenido -->
-    
+    {% include 'alertas/components/configuracion/encabezado.html' %}
+
+    <!-- Si los datos no cargaron (errorCarga). El resto de la página queda oculto -->
+    <div x-show="errorCarga" x-cloak role="alert"
+        class="mb-4 flex flex-col gap-3 rounded-lg border border-rojo-contraste bg-rojo-claro p-4 sm:flex-row sm:items-center sm:justify-between"
+    >
+        <p class="flex items-start gap-2 text-sm text-rojo-oscuro">
+            <i data-lucide="circle-alert" class="mt-0.5 h-4 w-4 shrink-0 text-rojo"></i>
+            <span x-text="errorCarga"></span>
+        </p>
+        <button type="button" @click="window.location.reload()"
+            class="shrink-0 self-start rounded-lg border border-rojo bg-blanco px-3.5 py-1.5 text-sm font-medium text-rojo-oscuro transition-colors
+            hover:bg-rojo-claro focus:outline-none focus-visible:ring-2 focus-visible:ring-rojo/40 sm:self-auto"
+        >
+            Recargar
+        </button>
+    </div>
+    <p class="sr-only" role="status" aria-live="polite" x-text="anuncioEstado"></p>
+
+    <!-- Pestañas mobile-->
+    <div x-show="!errorCarga" class="mb-4 flex items-center justify-between gap-x-5 border-b border-gris-claro px-2 lg:hidden">
+        {% include 'monitoreo/components/mobile-navbar-button.html' with label='Configuración general' seccion='general' %}
+        {% include 'monitoreo/components/mobile-navbar-button.html' with label='Umbrales de alerta' seccion='umbrales' %}
+    </div>
+
+    <!-- Ambas secciones apiladas para desktop y separadas para mobile -->
+    <section id="seccion-general" x-show="!errorCarga" :class="seccionActiva === 'general' ? '' : 'hidden lg:block'">
+        {% include 'alertas/components/configuracion/seccion-general.html' %}
+    </section>
+
+    <section id="seccion-umbrales" x-cloak x-show="!errorCarga" :class="seccionActiva === 'umbrales' ? '' : 'hidden lg:block'">
+        {% include 'alertas/components/configuracion/seccion-umbrales.html' %}
+    </section>
+
+    <!-- Barra flotante de cambios sin guardar -->
+    {% include 'alertas/components/configuracion/barra-cambios.html' %}
+
+    <!-- Menús de 'Notificar a', destinatarios y paleta de color -->
+    {% include 'alertas/components/configuracion/menus.html' %}
+
 </div>
 
 {% endblock %}

@@ -1,0 +1,95 @@
+{% comment %}
+    Niveles de umbral en mobile: una tarjeta por nivel (la lista crece con el scroll de la página, sin scroll interno).
+    En desktop se usa tabla-niveles.html.
+    Estado y métodos: componente configAlertas (static/alertas/js/configuracion.js).
+    Las tarjetas se reordenan con pulsación larga (SortableJS, iniciarOrden): la pista va arriba de la lista.
+{% endcomment %}
+<div class="lg:hidden">
+    <!-- Pista para reordenar -->
+    <p class="mb-3 flex items-start gap-2 rounded-lg bg-azul-claro px-3 py-2 text-xs text-azul-oscuro">
+        <i data-lucide="grip-vertical" class="mt-0.5 h-4 w-4 shrink-0 text-azul"></i>
+        <span>Mantén presionada una tarjeta para reordenarla. Los porcentajes se quedan en su posición.</span>
+    </p>
+
+    <ul role="list" class="space-y-3" aria-label="Niveles de alerta" x-init="iniciarOrden($el, 'mobile')">
+        <template x-for="(nivel, i) in estado.niveles" :key="nivel.id">
+            <li class="nivel-tarjeta rounded-lg border border-gris-claro bg-blanco-tarjeta p-3 shadow-sm" data-nivel>
+
+                <!-- Encabezado: color, nombre, rango resumido y eliminar -->
+                <div class="flex items-center gap-2">
+                    <!-- Abre el menú de color. El cuadro usa el tono DEFAULT de la familia -->
+                    <button type="button" data-color-nivel :aria-label="'Color del nivel ' + nivel.nombre + ': ' + nivel.color"
+                        @click="abrirMenu('color', $el, nivel.id)"
+                        aria-haspopup="dialog" :aria-expanded="menu.abierto && menu.tipo === 'color' && menu.nivelId === nivel.id"
+                        class="h-6 w-6 shrink-0 rounded-md ring-1 ring-black/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-azul"
+                        :style="{ backgroundColor: tono(nivel.color) }"
+                    ></button>
+                    <input type="text" data-nombre-nivel maxlength="20" autocomplete="off" x-model="nivel.nombre"
+                        :aria-label="'Nombre del nivel ' + (i + 1)"
+                        :aria-invalid="errorNombre(i) ? 'true' : 'false'"
+                        class="w-full min-w-0 flex-1 rounded-lg border bg-blanco px-3 py-2 text-sm text-negro-texto
+                        focus:border-azul focus:outline-none focus:ring-1 focus:ring-azul"
+                        :class="errorNombre(i) ? 'border-rojo focus:border-rojo focus:ring-rojo' : 'border-gris-iconos'"
+                    >
+                    <!-- Badge: fondo y texto oscuro de la familia. En pantallas muy angostas (< 360 px) se oculta para darle
+                         ancho al nombre: el mismo rango se lee en el campo "Hasta" de la tarjeta -->
+                    <span class="shrink-0 whitespace-nowrap rounded-full max-[359px]:hidden px-2 py-0.5 text-xs font-semibold tabular-nums"
+                        :style="{ backgroundColor: tono(nivel.color, 'fondo'), color: tono(nivel.color, 'oscuro') }"
+                        x-text="textoBadge(i)"></span>
+                    <button type="button" @click="eliminarNivel(i, $el)" :disabled="!puedeEliminarNivel"
+                        :aria-label="'Eliminar nivel ' + nivel.nombre"
+                        class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-gris-texto transition-colors
+                        hover:bg-rojo-claro hover:text-rojo focus:outline-none focus-visible:ring-2 focus-visible:ring-rojo/40
+                        disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-gris-texto"
+                    >
+                        <i data-lucide="trash-2" class="h-4 w-4"></i>
+                    </button>
+                </div>
+
+                <!-- Desde (editable; el primer nivel está fijo en 0) y Hasta (derivado) -->
+                <div class="mt-3 grid grid-cols-2 gap-3">
+                    <label class="block">
+                        <span class="mb-1 block text-xs text-gris-texto">Desde</span>
+                        <span class="relative block">
+                            <!-- Texto numérico: ver alEscribirDesde -->
+                            <input type="text" inputmode="numeric" maxlength="6" autocomplete="off"
+                                x-effect="mostrarDesde($el, nivel.desde)"
+                                @input="alEscribirDesde(nivel, $event.target)"
+                                @blur="mostrarDesde($el, nivel.desde, true)"
+                                :disabled="i === 0"
+                                :aria-label="'Desde (porcentaje), nivel ' + nivel.nombre"
+                                :aria-invalid="errorDesde(i) ? 'true' : 'false'"
+                                class="w-full rounded-lg border py-2 pl-3 pr-7 text-sm text-negro-texto transition-colors duration-700 motion-reduce:transition-none
+                                focus:border-azul focus:outline-none focus:ring-1 focus:ring-azul
+                                disabled:cursor-not-allowed disabled:text-gris-texto"
+                                :class="[
+                                    errorDesde(i) ? 'border-rojo focus:border-rojo focus:ring-rojo' : 'border-gris-iconos',
+                                    resaltados[nivel.id]?.desde ? 'bg-azul-fondo disabled:bg-azul-fondo' : 'bg-blanco disabled:bg-gris-ultraclaro',
+                                ]"
+                            >
+                            <span class="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm text-gris-texto">%</span>
+                        </span>
+                    </label>
+                    <div>
+                        <span class="mb-1 block text-xs text-gris-texto">Hasta</span>
+                        <p class="rounded-lg px-3 py-2 text-sm tabular-nums transition-colors duration-700 motion-reduce:transition-none"
+                            :class="resaltados[nivel.id]?.hasta ? 'bg-azul-fondo text-azul-oscuro' : 'bg-gris-ultraclaro text-gris-texto'"
+                            x-text="textoHasta(i)"></p>
+                    </div>
+                </div>
+
+                <!-- Emite alerta -->
+                <div class="mt-3 flex items-center justify-between gap-3">
+                    <span class="text-sm text-negro-texto">Emite alerta</span>
+                    {% include 'alertas/components/configuracion/switch-alerta.html' %}
+                </div>
+
+                <!-- Notificar a -->
+                <div class="mt-3">
+                    <p class="mb-1.5 text-xs text-gris-texto">Notificar a</p>
+                    {% include 'alertas/components/configuracion/chips-notificar.html' %}
+                </div>
+            </li>
+        </template>
+    </ul>
+</div>

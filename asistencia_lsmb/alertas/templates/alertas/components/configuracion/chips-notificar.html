@@ -1,0 +1,49 @@
+{% comment %}
+    "Notificar a" de un nivel: chips de roles y funcionarios con × y botón "+" (abre el menú de menus.html). Se usa dentro del x-for de niveles
+    (variable `nivel` del componente configAlertas), en la tabla y en las tarjetas mobile.
+    Un nivel que no emite alerta no notifica a nadie: se muestra "—" y sus destinatarios se conservan en el
+    estado por si se vuelve a activar (TODO(backend): ignorar `notificar` cuando emite_alerta es false).
+    Foco: data-chips marca el contenedor y data-mas el "+"; al quitar un chip enfocarMas() lleva el foco al "+".
+{% endcomment %}
+<div x-show="nivel.emite_alerta" data-chips class="flex flex-wrap items-center gap-1.5">
+    <template x-for="item in itemsNotificar(nivel, 'roles')" :key="'r' + item.valor">
+        <span class="inline-flex max-w-full items-center gap-1 rounded-full bg-azul-fondo py-0.5 pl-2 pr-1 text-xs font-medium text-azul-oscuro">
+            <i data-lucide="users" class="h-3.5 w-3.5 shrink-0 text-azul"></i>
+            <span class="truncate" x-text="item.texto"></span>
+            <button type="button" @click="enfocarMas($el); quitarNotificado(nivel, 'roles', item.valor)"
+                :aria-label="'Quitar ' + item.texto + ' de ' + nivel.nombre"
+                class="flex h-4 w-4 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-azul-contraste focus:outline-none focus:ring-1 focus:ring-azul"
+            >
+                <i data-lucide="x" class="h-3 w-3"></i>
+            </button>
+        </span>
+    </template>
+    <template x-for="item in itemsNotificar(nivel, 'funcionarios')" :key="'f' + item.valor">
+        <span class="inline-flex max-w-full items-center gap-1 rounded-full bg-azul-fondo py-0.5 pl-2 pr-1 text-xs font-medium text-azul-oscuro">
+            <i data-lucide="user" class="h-3.5 w-3.5 shrink-0 text-azul"></i>
+            <span class="truncate" x-text="item.texto"></span>
+            <button type="button" @click="enfocarMas($el); quitarNotificado(nivel, 'funcionarios', item.valor)"
+                :aria-label="'Quitar ' + item.texto + ' de ' + nivel.nombre"
+                class="flex h-4 w-4 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-azul-contraste focus:outline-none focus:ring-1 focus:ring-azul"
+            >
+                <i data-lucide="x" class="h-3 w-3"></i>
+            </button>
+        </span>
+    </template>
+
+    <span x-show="!nivel.notificar.roles.length && !nivel.notificar.funcionarios.length" x-cloak class="text-xs text-gris-texto">Sin destinatarios</span>
+
+    <!-- Abre el menú "Notificar a" (popover en desktop, hoja inferior en mobile) -->
+    <button type="button" data-mas :aria-label="'Agregar destinatarios a ' + nivel.nombre"
+        @click="abrirMenu('notificar', $el, nivel.id)"
+        aria-haspopup="dialog" :aria-expanded="menu.abierto && menu.tipo === 'notificar' && menu.nivelId === nivel.id"
+        class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-azul-fondo text-azul transition-colors
+        hover:bg-azul-contraste focus:outline-none focus:ring-1 focus:ring-azul"
+    >
+        <i data-lucide="plus" class="h-3.5 w-3.5"></i>
+    </button>
+</div>
+<span x-show="!nivel.emite_alerta" x-cloak class="text-sm text-gris-texto" title="Este nivel no emite alertas">
+    <span aria-hidden="true">—</span>
+    <span class="sr-only">No emite alertas</span>
+</span>

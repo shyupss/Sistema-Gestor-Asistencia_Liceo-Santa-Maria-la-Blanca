@@ -1,0 +1,186 @@
+{% comment %}
+    Configuración general. Desktop: grid de 2 columnas (izq: Período y Frecuencia; der: Destinatarios y Meta).
+    Mobile: una columna en el orden Período, Destinatarios, Frecuencia, Meta.
+    Es un solo DOM: los envoltorios usan `contents` en mobile y pasan a columnas flex en desktop;
+    `order-N` fija el orden mobile. El estado vive en configAlertas (static/alertas/js/configuracion.js).
+{% endcomment %}
+<style>
+    /* Entrada numérica sin flechas nativas (el "%" va superpuesto a la derecha) */
+    .sin-flechas { -moz-appearance: textfield; appearance: textfield; }
+    .sin-flechas::-webkit-outer-spin-button,
+    .sin-flechas::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+
+    /* Slider de la meta: relleno azul hasta el valor (Alpine fija --valor). --azul viene de base.html */
+    .rango-meta { -webkit-appearance: none; appearance: none; width: 100%; height: 1.125rem; background: transparent; cursor: pointer; }
+    .rango-meta:focus { outline: none; }
+    .rango-meta::-webkit-slider-runnable-track {
+        height: 6px; border-radius: 9999px;
+        background: linear-gradient(to right, var(--azul) var(--valor, 0%), #E5E7EB var(--valor, 0%));
+    }
+    .rango-meta::-webkit-slider-thumb {
+        -webkit-appearance: none; appearance: none; box-sizing: border-box;
+        width: 18px; height: 18px; margin-top: -6px; border-radius: 9999px;
+        background: #FFFFFF; border: 2px solid var(--azul); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+    }
+    .rango-meta:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px color-mix(in srgb, var(--azul) 30%, transparent); }
+    .rango-meta::-moz-range-track { height: 6px; border-radius: 9999px; background: #E5E7EB; }
+    .rango-meta::-moz-range-progress { height: 6px; border-radius: 9999px; background: var(--azul); }
+    .rango-meta::-moz-range-thumb {
+        box-sizing: border-box; width: 18px; height: 18px; border-radius: 9999px;
+        background: #FFFFFF; border: 2px solid var(--azul); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+    }
+    .rango-meta:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 3px color-mix(in srgb, var(--azul) 30%, transparent); }
+</style>
+
+<!-- En mobile el título visible es la pestaña: el h2 queda solo para lectores de pantalla (sr-only) -->
+<h2 class="sr-only text-base font-semibold text-azul-oscuro lg:not-sr-only lg:mb-3 lg:flex lg:items-center lg:gap-2">
+    <i data-lucide="settings" class="h-5 w-5 text-azul"></i>
+    Configuración general
+</h2>
+
+<div class="flex flex-col gap-4 lg:grid lg:grid-cols-2">
+
+    <!-- Columna izquierda (desktop) -->
+    <div class="contents lg:flex lg:flex-col lg:gap-4">
+
+        <!-- Período de envío -->
+        <article class="order-1 rounded-lg border border-gris-claro bg-blanco-tarjeta p-4 shadow-sm">
+            <h3 class="flex items-center gap-2 text-base font-semibold text-negro-texto">
+                <i data-lucide="calendar" class="h-5 w-5 text-azul"></i>
+                Período de envío
+            </h3>
+            <p class="mt-1 hidden text-xs text-gris-texto lg:block">Las alertas sólo se envían dentro de estas fechas</p>
+
+            <!-- TODO(backend): el modelo no guarda el período de envío (hoy es el período académico del año) -->
+            <div class="mt-3 grid grid-cols-2 gap-3">
+                <div>
+                    <label for="periodo-desde" class="mb-1 block text-xs text-negro-texto">Desde</label>
+                    <div class="relative">
+                        <span class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-gris-texto">
+                            <i data-lucide="calendar" class="h-4 w-4"></i>
+                        </span>
+                        <input type="text" id="periodo-desde" autocomplete="off" x-init="iniciarFecha($el, 'desde')"
+                            :aria-invalid="errorPeriodo ? 'true' : 'false'"
+                            :aria-describedby="errorPeriodo ? 'error-periodo' : null"
+                            class="w-full cursor-pointer rounded-lg border bg-blanco py-2.5 pl-9 pr-3 text-sm text-negro-texto
+                            focus:border-azul focus:outline-none focus:ring-1 focus:ring-azul"
+                            :class="errorPeriodo ? 'border-rojo' : 'border-gris-iconos'"
+                        >
+                    </div>
+                </div>
+                <div>
+                    <label for="periodo-hasta" class="mb-1 block text-xs text-negro-texto">Hasta</label>
+                    <div class="relative">
+                        <span class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-gris-texto">
+                            <i data-lucide="calendar" class="h-4 w-4"></i>
+                        </span>
+                        <input type="text" id="periodo-hasta" autocomplete="off" x-init="iniciarFecha($el, 'hasta')"
+                            :aria-invalid="errorPeriodo ? 'true' : 'false'"
+                            :aria-describedby="errorPeriodo ? 'error-periodo' : null"
+                            class="w-full cursor-pointer rounded-lg border bg-blanco py-2.5 pl-9 pr-3 text-sm text-negro-texto
+                            focus:border-azul focus:outline-none focus:ring-1 focus:ring-azul"
+                            :class="errorPeriodo ? 'border-rojo' : 'border-gris-iconos'"
+                        >
+                    </div>
+                </div>
+            </div>
+            <p id="error-periodo" x-show="errorPeriodo" x-cloak x-text="errorPeriodo" role="alert" class="mt-2 text-xs text-rojo"></p>
+        </article>
+
+        <!-- Frecuencia de reportes -->
+        <article class="order-3 rounded-lg border border-gris-claro bg-blanco-tarjeta p-4 shadow-sm lg:flex-1">
+            <h3 class="flex items-center gap-2 text-base font-semibold text-negro-texto">
+                <i data-lucide="clock" class="h-5 w-5 text-azul"></i>
+                Frecuencia de reportes
+            </h3>
+            <p class="mt-1 hidden text-xs text-gris-texto lg:block">Cada cuánto tiempo se envía el reporte de alertas a los correos destinatarios</p>
+            <p class="mt-1 text-xs text-gris-texto lg:hidden">Envío del resumen de alertas por correo.</p>
+
+            <div class="mt-3 space-y-3">
+                <!-- Control segmentado -->
+                <div role="radiogroup" aria-label="Frecuencia de envío" class="grid grid-cols-3 gap-1.5">
+                    <!-- Teclado de un radiogroup: Tab entra solo al elegido; ←/↑ y →/↓ cambian el modo (moverModo) -->
+                    <template x-for="m in modos" :key="m.valor">
+                        <button type="button" role="radio" :aria-checked="estado.frecuencia.modo === m.valor"
+                            :tabindex="estado.frecuencia.modo === m.valor ? 0 : -1"
+                            @click="estado.frecuencia.modo = m.valor"
+                            @keydown.right.prevent="moverModo($event, 1)" @keydown.down.prevent="moverModo($event, 1)"
+                            @keydown.left.prevent="moverModo($event, -1)" @keydown.up.prevent="moverModo($event, -1)"
+                            x-text="m.etiqueta"
+                            class="rounded-full border px-3 py-1.5 text-sm transition-colors focus:outline-none focus:ring-1 focus:ring-azul"
+                            :class="estado.frecuencia.modo === m.valor
+                                ? 'border-azul bg-azul-claro font-semibold text-azul'
+                                : 'border-gris-iconos text-gris-texto hover:border-azul hover:text-azul'"
+                        ></button>
+                    </template>
+                </div>
+
+                <!-- Día de envío -->
+                <div>
+                    <div class="flex items-end gap-2">
+                        <div class="min-w-0 flex-1">
+                            <label for="dia-envio" id="dia-envio-etiqueta" class="mb-1 block text-xs text-negro -texto">Día de envío</label>
+                            {% include 'alertas/components/configuracion/combobox.html' with id='dia-envio' opciones='opcionesDia' modelo='diaEnvio' deshabilitado='diaEnvioDeshabilitado' %}
+                        </div>
+                        <div x-show="diaMesVisible" x-cloak class="w-20 shrink-0">
+                            <label for="dia-mes" class="mb-1 block text-xs text-gris-texto">Día</label>
+                            <input type="number" id="dia-mes" min="1" max="31" step="1" inputmode="numeric" aria-describedby="dia-mes-ayuda"
+                                x-model.number="estado.frecuencia.dia_mes" @change="ajustarDiaMes()"
+                                class="w-full rounded-lg border border-gris-iconos bg-blanco px-3 py-2.5 text-sm text-negro-texto shadow-sm
+                                focus:border-azul focus:outline-none focus:ring-1 focus:ring-azul"
+                            >
+                        </div>
+                    </div>
+                    <p id="dia-mes-ayuda" x-show="diaMesVisible" x-cloak class="mt-1.5 text-xs text-gris-texto">31 = último día de cada mes</p>
+                </div>
+            </div>
+        </article>
+    </div>
+
+    <!-- Columna derecha (desktop) -->
+    <div class="contents lg:flex lg:flex-col lg:gap-4">
+
+        <!-- Destinatarios -->
+        <article class="order-2 rounded-lg border border-gris-claro bg-blanco-tarjeta p-4 shadow-sm">
+            <h3 class="flex items-center gap-2 text-base font-semibold text-negro-texto">
+                <i data-lucide="users" class="h-5 w-5 text-azul"></i>
+                Destinatarios
+            </h3>
+            <p class="mt-1 hidden text-xs text-gris-texto lg:block">Quién recibe los reportes de alerta por correo. Se pueden seleccionar roles, funcionarios específicos y correos externos</p>
+
+            <!-- TODO(backend): el modelo no guarda destinatarios generales (roles, funcionarios ni correos) -->
+            <div class="mt-3 space-y-3">
+                {% include 'alertas/components/configuracion/grupo-destinatarios.html' with clave='roles' titulo='Por rol' icono='users' etiqueta='rol' %}
+                {% include 'alertas/components/configuracion/grupo-destinatarios.html' with clave='funcionarios' titulo='Por funcionario' icono='user' etiqueta='funcionario' %}
+                {% include 'alertas/components/configuracion/grupo-destinatarios.html' with clave='correos' titulo='Por correo' icono='mail' etiqueta='correo' %}
+            </div>
+        </article>
+
+        <!-- Meta de asistencia -->
+        <article class="order-4 rounded-lg border border-gris-claro bg-blanco-tarjeta p-4 shadow-sm lg:flex-1">
+            <h3 class="flex items-center gap-2 text-base font-semibold text-negro-texto">
+                <i data-lucide="target" class="h-5 w-5 text-azul"></i>
+                Meta de asistencia
+            </h3>
+            <p class="mt-1 text-xs text-gris-texto">Porcentaje objetivo de asistencia para el establecimiento.</p>
+
+            <!-- Slider e input numérico sincronizados (0-100) -->
+            <div class="mt-4 flex items-center gap-3">
+                <input type="range" min="0" max="100" step="1" aria-label="Meta de asistencia (deslizador)"
+                    :aria-valuetext="(Number(estado.meta) || 0) + ' por ciento'"
+                    x-model.number="estado.meta"
+                    :style="'--valor: ' + (Number(estado.meta) || 0) + '%'"
+                    class="rango-meta min-w-0 max-w-[14.5rem] flex-1"
+                >
+                <div class="relative w-[4.75rem] shrink-0">
+                    <input type="number" min="0" max="100" step="1" inputmode="numeric" aria-label="Meta de asistencia (porcentaje)"
+                        x-model.number="estado.meta" @input="ajustarMeta()" @change="ajustarMeta(true)"
+                        class="sin-flechas w-full rounded-lg border border-gris-iconos bg-blanco py-2 pl-3 pr-7 text-sm text-negro-texto
+                        focus:border-azul focus:outline-none focus:ring-1 focus:ring-azul"
+                    >
+                    <span class="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm text-gris-texto">%</span>
+                </div>
+            </div>
+        </article>
+    </div>
+</div>

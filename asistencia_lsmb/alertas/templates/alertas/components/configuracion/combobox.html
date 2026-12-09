@@ -1,0 +1,68 @@
+{% comment %}
+    Combobox (Alpine). Los parámetros son NOMBRES de propiedades del componente padre (configAlertas):
+      id:            id del botón (para el <label for>).
+      opciones:      lista de { valor, etiqueta }.
+      modelo:        valor seleccionado (lectura y escritura).
+      deshabilitado: (opcional) propiedad booleana que lo deshabilita.
+    El <label> de afuera debe llevar id="<id>-etiqueta": con él el botón se lee "Día de envío, Lunes" (etiqueta + valor)
+    y la lista queda nombrada.
+    Teclado (patrón listbox): ↓/↑ o Enter/Espacio en el botón abren la lista y enfocan la opción elegida; ↑/↓/Inicio/Fin
+    mueven entre opciones (navegarLista, en configuracion.js); Enter/Espacio elige; Esc cierra y devuelve el foco al botón;
+    Tab cierra. Las opciones tienen tabindex -1: el foco entra y sale solo por teclas.
+{% endcomment %}
+<div class="relative" x-data="{
+        abierto: false,
+        abrir() {
+            this.abierto = true;
+            this.$nextTick(() => {
+                const lista = this.$refs.lista;
+                const opcion = lista.querySelector('[aria-selected=true]') || lista.querySelector('[role=option]');
+                if (opcion) opcion.focus();
+            });
+        },
+        cerrar(devolverFoco) {
+            this.abierto = false;
+            if (devolverFoco) this.$refs.disparador.focus();
+        },
+    }"
+    @click.outside="abierto = false"
+    @keydown.escape="if (abierto) { $event.stopPropagation(); cerrar(true); }"
+    @focusout="if (abierto && !$el.contains($event.relatedTarget)) abierto = false"
+>
+    <button type="button" id="{{ id }}" x-ref="disparador"
+        @click="abierto ? cerrar(false) : abrir()"
+        @keydown.arrow-down.prevent="abrir()" @keydown.arrow-up.prevent="abrir()"
+        :disabled="{{ deshabilitado|default:'false' }}"
+        aria-haspopup="listbox" :aria-expanded="abierto" aria-controls="{{ id }}-lista"
+        aria-labelledby="{{ id }}-etiqueta {{ id }}-valor"
+        class="flex w-full items-center justify-between gap-3 rounded-lg border border-gris-iconos bg-blanco py-2.5 pl-3 pr-3 text-left
+        text-sm text-negro-texto shadow-sm transition-colors hover:border-azul focus:border-azul focus:outline-none focus:ring-1 focus:ring-azul
+        disabled:cursor-not-allowed disabled:bg-gris-ultraclaro disabled:text-gris-texto disabled:hover:border-gris-iconos"
+    >
+        <span id="{{ id }}-valor" class="truncate" x-text="({{ opciones }}.find(o => o.valor === {{ modelo }}) || {}).etiqueta ?? ''"></span>
+        <!-- El binding va en el <span>, no en el ícono -->
+        <span class="shrink-0 text-gris-texto transition-transform duration-200" :class="abierto ? 'rotate-180' : ''">
+            <i data-lucide="chevron-down" class="h-4 w-4"></i>
+        </span>
+    </button>
+
+    <div x-show="abierto" x-cloak role="listbox" x-ref="lista" id="{{ id }}-lista" aria-labelledby="{{ id }}-etiqueta"
+        @keydown="navegarLista($event)"
+        x-transition:enter="transition ease-out duration-100"
+        x-transition:enter-start="opacity-0 scale-95"
+        x-transition:enter-end="opacity-100 scale-100"
+        x-transition:leave="transition ease-in duration-75"
+        x-transition:leave-start="opacity-100 scale-100"
+        x-transition:leave-end="opacity-0 scale-95"
+        class="absolute left-0 z-30 mt-1.5 max-h-64 w-full overflow-y-auto rounded-xl border border-gris-claro bg-blanco py-1 shadow-lg"
+    >
+        <template x-for="o in {{ opciones }}" :key="o.valor">
+            <button type="button" role="option" tabindex="-1" :aria-selected="o.valor === {{ modelo }}"
+                @click="{{ modelo }} = o.valor; cerrar(true)"
+                class="flex w-full items-center px-4 py-2 text-left text-sm transition-colors hover:bg-gris-ultraclaro"
+                :class="o.valor === {{ modelo }} ? 'bg-azul-fondo/30 font-medium text-azul-oscuro' : 'text-negro-texto'"
+                x-text="o.etiqueta"
+            ></button>
+        </template>
+    </div>
+</div>

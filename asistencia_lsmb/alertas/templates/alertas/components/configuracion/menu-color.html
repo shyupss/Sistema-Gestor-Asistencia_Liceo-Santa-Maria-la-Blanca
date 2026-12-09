@@ -1,0 +1,57 @@
+{% comment %}
+    Contenido del menú de color de un nivel: se elige la familia de la paleta y se ven sus 6 tonos (solo vista
+    informativa) y una vista previa del nivel con su nombre. El cambio es inmediato (cuadro, badge y barra de umbrales).
+    La familia se elige con un <select> nativo: en la hoja inferior de mobile un listado propio no cabría en la pantalla.
+    Estado y métodos: componente configAlertas (colorMenu, elegirColor, tono, familias, tonos).
+    Es el contenido de un <template x-if> de menus.html.
+{% endcomment %}
+<div class="flex min-h-0 flex-1 flex-col">
+    <div data-cuerpo-menu class="min-h-0 flex-1 overflow-y-auto px-5 pb-4">
+        <label for="familia-color" class="mb-1 block text-xs text-gris-texto">Familia de color</label>
+        <div class="relative">
+            <select id="familia-color" @change="elegirColor($event.target.value)"
+                class="w-full appearance-none rounded-lg border border-gris-iconos bg-blanco py-2.5 pl-3 pr-9 text-sm text-negro-texto shadow-sm
+                focus:border-azul focus:outline-none focus:ring-1 focus:ring-azul"
+            >
+                <!-- Si el nivel trae una familia que no está en la paleta (el backend usa "gris" por defecto), el select no
+                     debe mostrar otra como si estuviera elegida -->
+                <option value="" disabled :selected="!familias.some((f) => f.valor === colorMenu)">Elige una familia</option>
+                <template x-for="f in familias" :key="f.valor">
+                    <option :value="f.valor" :selected="f.valor === colorMenu" x-text="f.etiqueta"></option>
+                </template>
+            </select>
+            <span class="pointer-events-none absolute inset-y-0 right-3 flex items-center text-gris-texto">
+                <i data-lucide="chevron-down" class="h-4 w-4"></i>
+            </span>
+        </div>
+
+        <!-- Los 6 tonos de la familia -->
+        <div class="mt-4 grid grid-cols-3 gap-x-3 gap-y-3">
+            <template x-for="t in tonos" :key="t.clave">
+                <div>
+                    <span class="block h-10 rounded-md ring-1 ring-black/10" :style="{ backgroundColor: tono(colorMenu, t.clave) }"></span>
+                    <span class="mt-1 block text-center text-xs text-gris-texto" x-text="t.etiqueta"></span>
+                </div>
+            </template>
+        </div>
+    </div>
+
+    <!-- Pie: vista previa del nivel (en mobile, además, "Listo") -->
+    <div class="flex items-center justify-between gap-3 border-t border-gris-claro px-5 py-3">
+        <div class="flex min-w-0 items-center gap-2 lg:flex-1 lg:justify-between">
+            <span class="text-xs text-gris-texto">Vista previa del nivel</span>
+            <span class="inline-flex max-w-[10rem] items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold transition-colors"
+                :style="{ backgroundColor: tono(colorMenu, 'fondo'), color: tono(colorMenu, 'oscuro') }"
+            >
+                <i data-lucide="triangle-alert" class="h-3.5 w-3.5 shrink-0"></i>
+                <span class="truncate" x-text="nivelMenu ? nivelMenu.nombre.trim() || '(sin nombre)' : ''"></span>
+            </span>
+        </div>
+        <button type="button" @click="cerrarMenu()"
+            class="shrink-0 rounded-lg bg-azul px-4 py-1.5 text-sm font-semibold text-blanco transition-colors
+            hover:bg-azul-oscuro focus:outline-none focus:ring-2 focus:ring-azul/40 lg:hidden"
+        >
+            Listo
+        </button>
+    </div>
+</div>

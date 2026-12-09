@@ -1,0 +1,81 @@
+{% comment %}
+    Contenido del menú para elegir roles y funcionarios. Lo usan tres menús:
+      notificar:    "Notificar a" de un nivel (roles y funcionarios)
+      rol:          "+" de "Por rol" en Destinatarios (solo roles)
+      funcionario:  "+" de "Por funcionario" en Destinatarios (solo funcionarios)
+    Cada casilla marca o desmarca al instante (el estado cambia, "Guardar" persiste) y el menú sigue abierto
+    hasta "Listo". Se muestran todos los roles y funcionarios del catálogo, con su casilla marcada si ya están;
+    lo elegido se ve en los chips de la página y en el contador del pie.
+    Estado y métodos: componente configAlertas (sección "Menús"). Es el contenido de un <template x-if> de menus.html.
+{% endcomment %}
+<div class="flex min-h-0 flex-1 flex-col">
+    <div data-cuerpo-menu class="min-h-0 flex-1 space-y-3 overflow-y-auto border-t border-gris-claro px-5 py-3">
+
+        <!-- Por rol -->
+        <section x-show="menu.tipo !== 'funcionario'">
+            <h3 class="mb-1 flex items-center gap-2 text-sm font-semibold text-negro-texto">
+                <i data-lucide="users" class="h-4 w-4 text-azul"></i>
+                Por rol
+            </h3>
+            <ul role="list" class="space-y-0.5">
+                <template x-for="rol in catalogo.roles" :key="rol.id">
+                    <li>
+                        <label class="flex cursor-pointer items-center gap-2.5 rounded-md px-1.5 py-1.5 text-sm text-negro-texto transition-colors hover:bg-gris-ultraclaro">
+                            <input type="checkbox" :checked="estaSeleccionado('roles', rol.id)" @change="alternarDestinatario('roles', rol.id)"
+                                class="h-4 w-4 shrink-0 cursor-pointer rounded accent-azul focus:outline-none focus-visible:ring-2 focus-visible:ring-azul">
+                            <span class="min-w-0 truncate" x-text="rol.nombre"></span>
+                        </label>
+                    </li>
+                </template>
+            </ul>
+            <p x-show="!catalogo.roles.length" x-cloak class="px-1.5 py-1 text-xs text-gris-texto">No hay roles disponibles.</p>
+        </section>
+
+        <!-- Separador entre las dos secciones (solo en "Notificar a") -->
+        <div x-show="menu.tipo === 'notificar'" class="border-t border-gris-claro" aria-hidden="true"></div>
+
+        <!-- Por funcionario -->
+        <section x-show="menu.tipo !== 'rol'">
+            <h3 class="mb-1.5 flex items-center gap-2 text-sm font-semibold text-negro-texto">
+                <i data-lucide="user" class="h-4 w-4 text-azul"></i>
+                Por funcionario
+            </h3>
+            <div class="relative">
+                <span class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-gris-texto">
+                    <i data-lucide="search" class="h-4 w-4"></i>
+                </span>
+                <input type="text" x-model="busquedaFuncionario" autocomplete="off" placeholder="Buscar funcionario" aria-label="Buscar funcionario"
+                    class="w-full rounded-lg border border-gris-iconos bg-blanco py-2 pl-9 pr-3 text-sm text-negro-texto placeholder:text-gris-texto
+                    focus:border-azul focus:outline-none focus:ring-1 focus:ring-azul"
+                >
+            </div>
+            <ul role="list" class="mt-1.5 max-h-44 space-y-0.5 overflow-y-auto">
+                <template x-for="f in funcionariosMenu" :key="f.id">
+                    <li>
+                        <label class="flex cursor-pointer items-center gap-2.5 rounded-md px-1.5 py-1.5 text-sm text-negro-texto transition-colors hover:bg-gris-ultraclaro">
+                            <input type="checkbox" :checked="estaSeleccionado('funcionarios', f.id)" @change="alternarDestinatario('funcionarios', f.id)"
+                                class="h-4 w-4 shrink-0 cursor-pointer rounded accent-azul focus:outline-none focus-visible:ring-2 focus-visible:ring-azul">
+                            <span class="min-w-0 truncate" x-text="f.nombre"></span>
+                            <span class="ml-auto shrink-0 pl-3 text-xs text-gris-texto" x-text="f.cargo"></span>
+                        </label>
+                    </li>
+                </template>
+            </ul>
+            <p x-show="!catalogo.funcionarios.length" x-cloak class="px-1.5 py-1 text-xs text-gris-texto">No hay funcionarios disponibles.</p>
+            <p x-show="catalogo.funcionarios.length && !funcionariosMenu.length" x-cloak role="status" class="px-1.5 py-1 text-xs text-gris-texto">
+                Sin resultados para “<span x-text="busquedaFuncionario.trim()"></span>”.
+            </p>
+        </section>
+    </div>
+
+    <!-- Pie: cuántos hay seleccionados y cierre -->
+    <div class="flex items-center justify-between gap-3 border-t border-gris-claro px-5 py-3">
+        <p class="text-xs text-gris-texto" aria-live="polite" x-text="textoSeleccionados"></p>
+        <button type="button" @click="cerrarMenu()"
+            class="rounded-lg bg-azul px-4 py-1.5 text-sm font-semibold text-blanco transition-colors
+            hover:bg-azul-oscuro focus:outline-none focus:ring-2 focus:ring-azul/40"
+        >
+            Listo
+        </button>
+    </div>
+</div>

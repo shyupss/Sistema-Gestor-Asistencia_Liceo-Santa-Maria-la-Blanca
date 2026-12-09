@@ -1,0 +1,93 @@
+{% comment %}
+    Configuración de umbrales de alerta. En desktop lleva su propio título (en mobile lo da la pestaña).
+    Contiene la barra de umbrales con sus controles ("+ Nivel" y "Restablecer") y los niveles: tabla en desktop,
+    tarjetas en mobile.
+    Estado y métodos: componente configAlertas (static/alertas/js/configuracion.js).
+{% endcomment %}
+<style>
+    /* Reordenar niveles (SortableJS). Las variables --azul-* vienen de base.html */
+    .nivel-fantasma { opacity: 0.55; background-color: var(--azul-claro); }
+    /* Mobile: la tarjeta tiene el borde azul desde que se la presiona (nivel-presionado, durante la espera de la
+       pulsación larga) hasta que se suelta (nivel-elegido / nivel-arrastre). El anillo de 1 px es un box-shadow, no un
+       borde más grueso, para que la tarjeta no se mueva un píxel */
+    li.nivel-tarjeta { transition: border-color 0.15s ease, box-shadow 0.15s ease; }
+    li.nivel-presionado, li.nivel-elegido, li.nivel-arrastre { border-color: var(--azul); }
+    li.nivel-presionado { box-shadow: 0 0 0 1px var(--azul); }
+    li.nivel-elegido, li.nivel-arrastre { scale: 1.03; box-shadow: 0 0 0 1px var(--azul), 0 10px 24px rgb(15 58 102 / 0.22); }
+    li.nivel-elegido { transition: scale 0.2s ease, box-shadow 0.2s ease; }
+    /* El hueco donde caería la tarjeta: sin el realce de "agarrada" y con borde punteado */
+    li.nivel-fantasma { scale: 1; box-shadow: none; border-style: dashed; border-color: var(--azul-suave); }
+    .nivel-arrastre { cursor: grabbing; }
+    /* Mobile: la pulsación larga no debe seleccionar texto ni abrir el menú del sistema (los inputs siguen editables) */
+    .nivel-tarjeta { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+    .nivel-tarjeta input { -webkit-user-select: text; user-select: text; }
+    /* Barra de umbrales: los tramos y las gotas se desplazan con suavidad al editar un "Desde" */
+    .barra-tramo { transition: width 0.3s ease, background-color 0.3s ease; }
+    .barra-gota { transition: left 0.3s ease; }
+    @media (prefers-reduced-motion: reduce) {
+        li.nivel-tarjeta, li.nivel-elegido { transition: none; }
+        .barra-tramo, .barra-gota { transition: none; }
+    }
+</style>
+
+<!-- En mobile el título visible es la pestaña: el h2 queda solo para lectores de pantalla (sr-only) -->
+<h2 class="sr-only text-base font-semibold text-azul-oscuro lg:not-sr-only lg:mb-3 lg:mt-10 lg:flex lg:items-center lg:gap-2">
+    <i data-lucide="triangle-alert" class="h-5 w-5 text-azul"></i>
+    Configuración de umbrales de alerta
+</h2>
+
+<!-- En desktop todo va dentro de una tarjeta; en mobile la barra y cada nivel son tarjetas propias -->
+<div class="lg:rounded-lg lg:border lg:border-gris-claro lg:bg-blanco-tarjeta lg:p-4 lg:shadow-sm">
+
+    <!-- Barra de umbrales y controles. En desktop queda arriba de la tabla, separada por una línea -->
+    <div class="rounded-lg border border-gris-claro bg-blanco-tarjeta p-4 shadow-sm
+        lg:rounded-none lg:border-x-0 lg:border-t-0 lg:border-b lg:bg-transparent lg:p-0 lg:pb-4 lg:shadow-none"
+    >
+        {% include 'alertas/components/configuracion/barra-umbrales.html' %}
+
+        <div class="mt-4 flex items-center justify-between gap-3">
+            <button type="button" @click="agregarNivel()" :disabled="!puedeAgregarNivel"
+                class="inline-flex items-center gap-1.5 rounded-lg border border-azul-claro bg-azul px-3 py-1.5 text-sm font-medium text-azul-claro transition-colors
+                hover:bg-azul-claro hover:text-azul hover:border-azul focus:outline-none focus-visible:ring-2 focus-visible:ring-azul
+                disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-blanco"
+            >
+                <i data-lucide="plus" class="h-4 w-4"></i>
+                Nivel
+            </button>
+            <button type="button" @click="restablecerNiveles()" aria-label="Restablecer umbrales por defecto"
+                class="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-sm font-medium text-azul transition-colors
+                hover:bg-azul-claro focus:outline-none focus-visible:ring-2 focus-visible:ring-azul"
+            >
+                <i data-lucide="rotate-ccw" class="h-4 w-4"></i>
+                <span class="lg:hidden">Restablecer</span>
+                <span class="hidden lg:inline">Restablecer umbrales por defecto</span>
+            </button>
+        </div>
+    </div>
+
+    <div class="mt-3 lg:mt-0">
+        {% include 'alertas/components/configuracion/tabla-niveles.html' %}
+        {% include 'alertas/components/configuracion/tarjetas-niveles.html' %}
+    </div>
+
+    <!-- Pie: nota de los rangos; con errores pasa a rojo con el mensaje. Guardar se bloquea mientras haya errores -->
+    <div class="mt-3 space-y-1 text-xs">
+        <p x-show="!mensajeErrorNiveles" class="flex items-center gap-1.5 text-gris-texto">
+            <i data-lucide="info" class="h-3.5 w-3.5 shrink-0"></i>
+            Los rangos no se superponen
+        </p>
+        <p x-show="mensajeErrorNiveles" x-cloak role="alert" class="flex items-center gap-1.5 text-rojo">
+            <i data-lucide="circle-alert" class="h-3.5 w-3.5 shrink-0"></i>
+            <span x-text="mensajeErrorNiveles"></span>
+        </p>
+        <!-- Pista para reordenar en desktop (en mobile va arriba de las tarjetas) -->
+        <p class="hidden items-center gap-1.5 text-gris-texto lg:flex">
+            <i data-lucide="grip-vertical" class="h-3.5 w-3.5 shrink-0"></i>
+            Arrastra el ícono de la izquierda para reordenar los niveles. Los porcentajes se quedan en su posición.
+        </p>
+        <p x-show="motivoNoAgregar" x-cloak x-text="motivoNoAgregar" class="text-gris-texto"></p>
+    </div>
+
+    <!-- Aviso para lectores de pantalla cuando se reordena un nivel -->
+    <p class="sr-only" role="status" aria-live="polite" x-text="anuncioOrden"></p>
+</div>

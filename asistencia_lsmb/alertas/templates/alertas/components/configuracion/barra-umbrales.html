@@ -1,0 +1,56 @@
+{% comment %}
+    Barra de umbrales de asistencia: solo lectura (los rangos se editan en la tabla / las tarjetas de niveles).
+    Un tramo por nivel con el color de su familia, y una gota en cada umbral intermedio con el color del nivel
+    que termina ahí. En desktop, el nombre del nivel aparece al pasar el mouse por su tramo.
+    Estado y getters (tramosBarra, gotasBarra, ...): componente configAlertas (static/alertas/js/configuracion.js).
+    La barra es decorativa: un role="img" con el resumen en texto la reemplaza para lectores de pantalla.
+{% endcomment %}
+<div>
+    <!-- Título. En mobile el rango "0–100%" va a la derecha; en desktop, 0% y 100% van bajo la barra -->
+    <div class="flex items-baseline justify-between gap-3">
+        <h3 class="text-sm font-semibold text-negro-texto">Umbrales de asistencia</h3>
+        <span class="text-xs text-gris-texto lg:hidden">0–100%</span>
+    </div>
+
+    <!-- Con un error en algún "Desde" los rangos no son coherentes: se atenúa y el pie de la sección explica por qué -->
+    <div class="mt-2 transition-opacity duration-300 motion-reduce:transition-none"
+        :class="barraAtenuada ? 'opacity-40' : ''"
+        role="img" :aria-label="resumenBarra"
+    >
+        <!-- Tramos: ancho proporcional al rango y bordes redondeados en los extremos de la barra -->
+        <div class="flex h-3 w-full">
+            <template x-for="tramo in tramosBarra" :key="tramo.indice">
+                <div class="barra-tramo group relative h-full"
+                    :class="[
+                        tramo.indice === 0 ? 'rounded-l-full' : '',
+                        tramo.indice === estado.niveles.length - 1 ? 'rounded-r-full' : '',
+                    ]"
+                    :style="{ width: tramo.ancho + '%', backgroundColor: tono(tramo.color) }"
+                >
+                    <!-- Nombre del nivel al pasar el mouse (solo desktop; en mobile no hay hover) -->
+                    <span class="pointer-events-none absolute bottom-full left-1/2 z-10 mb-2 hidden -translate-x-1/2 whitespace-nowrap rounded-md
+                        bg-azul-oscuro px-2 py-1 text-xs font-medium text-blanco shadow-lg lg:group-hover:block"
+                        x-text="tramo.nombre"></span>
+                </div>
+            </template>
+        </div>
+
+        <!-- Marcas bajo la barra. La altura crece si hay etiquetas que bajan de línea por estar muy juntas -->
+        <div x-ref="marcas" class="relative mt-1.5" :style="{ height: (1.75 + (lineasGotas - 1) * 0.875) + 'rem' }">
+            <span x-show="mostrarCeroBarra" class="absolute left-0 top-0.5 hidden text-[11px] leading-none text-gris-texto lg:block">0%</span>
+            <span x-show="mostrarCienBarra" class="absolute right-0 top-0.5 hidden text-[11px] leading-none text-gris-texto lg:block">100%</span>
+
+            <template x-for="gota in gotasBarra" :key="gota.indice">
+                <div class="barra-gota absolute top-0 flex -translate-x-1/2 flex-col items-center" :style="{ left: gota.pos + '%' }">
+                    <!-- El color va en un <span> envoltorio (no en el <i> de Lucide): el trazo usa currentColor -->
+                    <span class="block transition-colors duration-300 motion-reduce:transition-none" :style="{ color: tono(gota.color) }">
+                        <i data-lucide="droplet" class="h-3.5 w-3.5"></i>
+                    </span>
+                    <span class="text-[11px] leading-none tabular-nums text-gris-texto"
+                        :style="{ marginTop: (0.125 + gota.linea * 0.875) + 'rem' }"
+                        x-text="gota.texto"></span>
+                </div>
+            </template>
+        </div>
+    </div>
+</div>
