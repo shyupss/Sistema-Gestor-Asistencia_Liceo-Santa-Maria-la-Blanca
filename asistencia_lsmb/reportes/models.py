@@ -6,7 +6,7 @@ class ReporteGenerado(models.Model):
     TIPOS = (
         ("planilla", "Planilla de asistencia"),
         ("mensual", "Reporte mensual"),
-        ("semestral", "Semestral y anual"),
+        ("semestral", "Resumen por período"),
         ("alumno", "Ficha por alumno"),
         ("criticos", "Atención y críticos"),
         ("justificaciones", "Justificaciones y retiros"),
@@ -27,7 +27,11 @@ class ReporteGenerado(models.Model):
     )
     semestre = models.CharField(
         max_length=1,
-        choices=(("1", "Semestre 1"), ("2", "Semestre 2")),
+        choices=(
+            ("1", "Semestre 1"),
+            ("2", "Semestre 2"),
+            ("3", "Año completo"),
+        ),
     )
     cursos_ids = models.JSONField(default=list)
     filtros = models.JSONField(default=dict)

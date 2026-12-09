@@ -1,4 +1,5 @@
 from django.db.models import Count, Q
+from django.db.models.functions import ExtractMonth
 
 from academico.models import Curso, PeriodoAcademico
 from asistencia.models import Asistencia_Alumnos
@@ -28,6 +29,35 @@ def obtener_resumen_por_curso(periodo, fecha_inicio, fecha_fin, cursos):
                 paso_lista__curso__in=cursos,
             )
             .values("paso_lista__curso_id")
+            .annotate(
+                total=Count("id"),
+                ausencias=Count(
+                    "id",
+                    filter=(
+                        Q(tipo_asistencia__cuenta_como_ausencia=True)
+                        & (
+                            Q(justificacion__isnull=True)
+                            | Q(justificacion__estado_solicitud__cubre_ausencia=False)
+                        )
+                    ),
+                ),
+                dias=Count("paso_lista__fecha", distinct=True),
+            )
+        )
+    }
+
+
+def obtener_resumen_por_mes(periodo, fecha_inicio, fecha_fin, cursos):
+    return {
+        (item["paso_lista__curso_id"], item["mes"]): item
+        for item in (
+            Asistencia_Alumnos.objects.filter(
+                paso_lista__curso__periodo=periodo,
+                paso_lista__fecha__range=(fecha_inicio, fecha_fin),
+                paso_lista__curso__in=cursos,
+            )
+            .annotate(mes=ExtractMonth("paso_lista__fecha"))
+            .values("paso_lista__curso_id", "mes")
             .annotate(
                 total=Count("id"),
                 ausencias=Count(

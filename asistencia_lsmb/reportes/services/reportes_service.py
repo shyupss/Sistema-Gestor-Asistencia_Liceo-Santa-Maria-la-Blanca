@@ -12,6 +12,7 @@ from openpyxl.worksheet.page import PageMargins
 from reportes.queries.reportes_query import (
     contar_alumnos_por_curso,
     obtener_cursos,
+    obtener_resumen_por_mes,
     obtener_resumen_por_curso,
 )
 from asistencia.models import Asistencia_Alumnos, Paso_Lista
@@ -20,11 +21,25 @@ from academico.models import Matricula
 
 def limite_semestre(periodo, semestre):
     """Devuelve el rango solicitado, acotado al período académico."""
+    if semestre == "3":
+        return periodo.fecha_inicio, periodo.fecha_fin
     if semestre == "1":
         inicio, fin = date(periodo.anio, 1, 1), date(periodo.anio, 6, 30)
     else:
         inicio, fin = date(periodo.anio, 7, 1), date(periodo.anio, 12, 31)
     return max(periodo.fecha_inicio, inicio), min(periodo.fecha_fin, fin)
+
+
+def nombre_rango(semestre):
+    return {
+        "1": "Semestre 1",
+        "2": "Semestre 2",
+        "3": "Año completo",
+    }[semestre]
+
+
+def sufijo_rango(semestre):
+    return "anio_completo" if semestre == "3" else f"semestre_{semestre}"
 
 
 def resolver_filtros(request, periodos):
@@ -37,7 +52,7 @@ def resolver_filtros(request, periodos):
     periodo = anios.get(anio) or (periodos[0] if periodos else None)
 
     semestre = parametros.get("semestre", "1")
-    if semestre not in {"1", "2"}:
+    if semestre not in {"1", "2", "3"}:
         semestre = "1"
 
     cursos = obtener_cursos(periodo)
@@ -46,7 +61,15 @@ def resolver_filtros(request, periodos):
         for valor in parametros.getlist("curso")
         if valor.isdigit()
     }
-    cursos_seleccionados = [curso for curso in cursos if curso.pk in cursos_ids]
+    hay_filtro_cursos = (
+        parametros.get("cursos_filtrados") == "1"
+        or bool(parametros.getlist("curso"))
+    )
+    cursos_en_periodo = [curso for curso in cursos if curso.pk in cursos_ids]
+    if not hay_filtro_cursos or (cursos_ids and not cursos_en_periodo):
+        cursos_seleccionados = cursos
+    else:
+        cursos_seleccionados = cursos_en_periodo
     return periodo, semestre, cursos, cursos_seleccionados
 
 
@@ -65,7 +88,7 @@ def preparar_vista_previa(periodo, semestre, cursos, cursos_seleccionados):
         }
 
     fecha_inicio, fecha_fin = limite_semestre(periodo, semestre)
-    cursos_filtrados = cursos_seleccionados or cursos
+    cursos_filtrados = cursos_seleccionados
     resumen = obtener_resumen_por_curso(
         periodo,
         fecha_inicio,
@@ -368,5 +391,159 @@ def generar_planilla_excel(periodo, semestre, vista_previa, cursos):
     archivo.seek(0)
     return ContentFile(
         archivo.getvalue(),
-        name=f"planilla_asistencia_{periodo.anio}_semestre_{semestre}.xlsx",
+        name=f"planilla_asistencia_{periodo.anio}_{sufijo_rango(semestre)}.xlsx",
+    )
+
+
+def generar_reporte_resumen_excel(
+    tipo,
+    periodo,
+    semestre,
+    vista_previa,
+    cursos,
+):
+    fecha_inicio = vista_previa["fecha_inicio"]
+    fecha_fin = vista_previa["fecha_fin"]
+    meses_nombre = (
+        "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
+        "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre",
+    )
+
+    if tipo == "mensual":
+        encabezados = [
+            "Mes",
+            "Curso",
+            "Profesor jefe",
+            "Alumnos",
+            "Días trabajados",
+            "Registros",
+            "Ausencias",
+            "% asistencia",
+        ]
+        resumen = obtener_resumen_por_mes(
+            periodo,
+            fecha_inicio,
+            fecha_fin,
+            cursos,
+        )
+        filas = []
+        cursor = date(fecha_inicio.year, fecha_inicio.month, 1)
+        while cursor <= date(fecha_fin.year, fecha_fin.month, 1):
+            mes_inicio = max(fecha_inicio, cursor)
+            if cursor.month == 12:
+                siguiente_mes = date(cursor.year + 1, 1, 1)
+            else:
+                siguiente_mes = date(cursor.year, cursor.month + 1, 1)
+            mes_fin = min(fecha_fin, date.fromordinal(siguiente_mes.toordinal() - 1))
+
+            for curso in cursos:
+                datos = resumen.get(
+                    (curso.pk, cursor.month),
+                    {"total": 0, "ausencias": 0, "dias": 0},
+                )
+                total = datos["total"]
+                porcentaje = (
+                    (total - datos["ausencias"]) / total
+                    if total
+                    else None
+                )
+                filas.append([
+                    meses_nombre[cursor.month - 1],
+                    f"{curso.nivel_romano}°{curso.grupo}",
+                    curso.profesor_jefe.nombre if curso.profesor_jefe else "Sin asignar",
+                    contar_alumnos_por_curso(
+                        curso,
+                        periodo,
+                        mes_inicio,
+                        mes_fin,
+                    ),
+                    datos["dias"],
+                    total,
+                    datos["ausencias"],
+                    porcentaje,
+                ])
+            cursor = siguiente_mes
+    elif tipo == "semestral":
+        encabezados = [
+            "Curso",
+            "Profesor jefe",
+            "Alumnos",
+            "Días trab.",
+            "% asist.",
+            "Estado",
+        ]
+        filas = []
+        for curso, profesor, alumnos, dias, porcentaje, estado in vista_previa["filas"]:
+            valor_porcentaje = (
+                float(porcentaje[:-1]) / 100
+                if porcentaje.endswith("%")
+                else porcentaje
+            )
+            filas.append([
+                curso,
+                profesor,
+                alumnos,
+                dias,
+                valor_porcentaje,
+                estado,
+            ])
+    else:
+        raise ValueError(f"Tipo de reporte de resumen no admitido: {tipo}")
+
+    workbook = Workbook()
+    hoja = workbook.active
+    hoja.title = "Resumen mensual" if tipo == "mensual" else "Resumen semestral"
+    hoja.sheet_view.showGridLines = False
+    hoja.freeze_panes = "A4"
+    hoja.merge_cells(start_row=1, start_column=1, end_row=1, end_column=len(encabezados))
+    hoja.cell(row=1, column=1, value=hoja.title)
+    hoja.cell(row=1, column=1).font = Font(bold=True, size=14, color="FFFFFF")
+    hoja.cell(row=1, column=1).fill = PatternFill("solid", fgColor="1E3A8A")
+    hoja.cell(row=1, column=1).alignment = Alignment(horizontal="center")
+    hoja.merge_cells(start_row=2, start_column=1, end_row=2, end_column=len(encabezados))
+    hoja.cell(
+        row=2,
+        column=1,
+        value=(
+            f"Período {periodo.anio}, {nombre_rango(semestre)}: "
+            f"{fecha_inicio:%d/%m/%Y} al {fecha_fin:%d/%m/%Y}"
+        ),
+    )
+    hoja.cell(row=2, column=1).alignment = Alignment(horizontal="center")
+
+    for columna, encabezado in enumerate(encabezados, start=1):
+        celda = hoja.cell(row=3, column=columna, value=encabezado)
+        celda.font = Font(bold=True, color="FFFFFF")
+        celda.fill = PatternFill("solid", fgColor="1E3A8A")
+        celda.alignment = Alignment(horizontal="center", vertical="center")
+
+    columna_porcentaje = (
+        len(encabezados) if tipo == "mensual" else len(encabezados) - 1
+    )
+    for numero_fila, fila in enumerate(filas, start=4):
+        for columna, valor in enumerate(fila, start=1):
+            celda = hoja.cell(row=numero_fila, column=columna, value=valor)
+            celda.alignment = Alignment(vertical="center")
+            if columna == columna_porcentaje:
+                if isinstance(valor, float):
+                    celda.number_format = "0.0%"
+
+    hoja.auto_filter.ref = (
+        f"A3:{get_column_letter(len(encabezados))}{3 + len(filas)}"
+    )
+    for columna in range(1, len(encabezados) + 1):
+        hoja.column_dimensions[get_column_letter(columna)].width = 18
+    if tipo == "mensual":
+        hoja.column_dimensions["A"].width = 16
+        hoja.column_dimensions["C"].width = 30
+    else:
+        hoja.column_dimensions["A"].width = 16
+        hoja.column_dimensions["B"].width = 30
+
+    archivo = BytesIO()
+    workbook.save(archivo)
+    archivo.seek(0)
+    return ContentFile(
+        archivo.getvalue(),
+        name=f"reporte_{tipo}_{periodo.anio}_{sufijo_rango(semestre)}.xlsx",
     )

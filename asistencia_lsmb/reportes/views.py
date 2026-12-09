@@ -6,13 +6,24 @@ from reportes.queries.reportes_query import obtener_periodos
 from reportes.models import ReporteGenerado
 from reportes.services.reportes_service import (
     generar_planilla_excel,
+    generar_reporte_resumen_excel,
+    nombre_rango,
     preparar_vista_previa,
     resolver_filtros,
 )
 
+TIPOS_REPORTE = [
+    ("planilla", "Planilla de asistencia", "Resumen por curso", "layout-grid"),
+    ("mensual", "Reporte mensual", "Detalle por mes del semestre", "calendar-days"),
+    ("semestral", "Resumen por período", "Indicadores por curso", "calendar-search"),
+]
+
 
 def pagina_reportes(request):
     fecha_hoy = timezone.localdate()
+    reporte_seleccionado = request.GET.get("reporte", "planilla")
+    if reporte_seleccionado not in {tipo for tipo, *_ in TIPOS_REPORTE}:
+        reporte_seleccionado = "planilla"
     periodos = obtener_periodos()
     periodo, semestre, cursos, cursos_seleccionados = resolver_filtros(
         request,
@@ -28,14 +39,8 @@ def pagina_reportes(request):
     contexto = {
         "page_title": "Reportes",
         "fecha_hoy": fecha_hoy,
-        "tipos_reporte": [
-            ("planilla", "Planilla de asistencia", "Resumen por curso", "layout-grid"),
-            ("mensual", "Reporte mensual", "Resumen por curso", "calendar-days"),
-            ("semestral", "Semestral y anual", "Evolución del periodo", "calendar-search"),
-            ("alumno", "Ficha por alumno", "Historial individual", "user-round"),
-            ("criticos", "Atención y críticos", "Alumnos en alerta", "triangle-alert"),
-            ("justificaciones", "Justificaciones y retiros", "Por estado y fechas", "file-check-2"),
-        ],
+        "reporte_seleccionado": reporte_seleccionado,
+        "tipos_reporte": TIPOS_REPORTE,
         "periodos": periodos,
         "periodo_seleccionado": periodo,
         "semestre_seleccionado": semestre,
@@ -58,8 +63,8 @@ def generar_reporte(request):
 
     tipo = request.POST.get("reporte", "")
     formato = request.POST.get("formato", "Excel")
-    if tipo != "planilla" or formato != "Excel":
-        return HttpResponseBadRequest("Solo está disponible la planilla en Excel.")
+    if tipo not in {"planilla", "mensual", "semestral"} or formato != "Excel":
+        return HttpResponseBadRequest("El tipo de reporte o formato no está disponible.")
 
     periodos = obtener_periodos()
     periodo, semestre, cursos, cursos_seleccionados = resolver_filtros(
@@ -69,29 +74,42 @@ def generar_reporte(request):
     if periodo is None:
         return HttpResponseBadRequest("Debes seleccionar un período académico.")
 
+    if not cursos_seleccionados:
+        return HttpResponseBadRequest("Debes seleccionar al menos un curso.")
+
     vista_previa = preparar_vista_previa(
         periodo,
         semestre,
         cursos,
         cursos_seleccionados,
     )
-    archivo = generar_planilla_excel(
-        periodo,
-        semestre,
-        vista_previa,
-        cursos_seleccionados or cursos,
-    )
+    cursos_incluidos = cursos_seleccionados
+    if tipo == "planilla":
+        archivo = generar_planilla_excel(
+            periodo,
+            semestre,
+            vista_previa,
+            cursos_incluidos,
+        )
+    else:
+        archivo = generar_reporte_resumen_excel(
+            tipo,
+            periodo,
+            semestre,
+            vista_previa,
+            cursos_incluidos,
+        )
 
     nombre = (
-        f"Planilla de asistencia {periodo.anio} "
-        f"- Semestre {semestre}"
+        f"{dict(ReporteGenerado.TIPOS)[tipo]} "
+        f"{periodo.anio} - {nombre_rango(semestre)}"
     )
     reporte = ReporteGenerado(
         nombre=nombre,
-        tipo="planilla",
+        tipo=tipo,
         periodo=periodo,
         semestre=semestre,
-        cursos_ids=[curso.pk for curso in (cursos_seleccionados or cursos)],
+        cursos_ids=[curso.pk for curso in cursos_incluidos],
         filtros={
             "anio": str(periodo.anio),
             "semestre": semestre,
