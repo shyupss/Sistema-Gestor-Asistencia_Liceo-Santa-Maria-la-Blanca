@@ -13,7 +13,8 @@
       - Si el json_script falta o viene con otra forma, la página no se rompe: errorCarga muestra un aviso con
         "Recargar" y el formulario queda oculto (leerDatos).
       - Si una librería externa no carga: sin Lucide no hay íconos (el texto sigue ahí), sin flatpickr las fechas
-        pasan al selector nativo del navegador y sin SortableJS los niveles se reordenan solo con el teclado.
+        pasan al selector nativo del navegador y sin SortableJS los niveles se reordenan con el teclado (desktop) o con
+        los botones Subir / Bajar de las tarjetas (mobile).
       - Guardar: el código de error del backend se traduce a un mensaje (MENSAJES_ERROR_GUARDADO). En el mock se
         prueba abriendo la página con ?simular_error=<código>.
 
@@ -650,7 +651,8 @@ document.addEventListener('alpine:init', () => {
                 campo.value = Number.isFinite(valor) ? String(valor) : '';
             },
 
-            // ---------- Reordenar niveles (arrastrar y soltar con SortableJS, o con las flechas del teclado)
+            // ---------- Reordenar niveles (arrastrar y soltar con SortableJS, con las flechas del teclado o con los botones
+            // Subir / Bajar de las tarjetas mobile)
             // Los porcentajes ("desde") pertenecen a la POSICIÓN: se quedan donde están y el resto del nivel
             // (id, nombre, color, emite alerta, destinatarios) se mueve. Así los rangos siguen siendo válidos y
             // el primer nivel sigue empezando en 0.
@@ -698,6 +700,23 @@ document.addEventListener('alpine:init', () => {
                     // x-for reubica el nodo (y el foco se pierde): se vuelve a enfocar el asa del mismo nivel
                     const asa = this.$root.querySelector(`.asa-orden[data-id="${nivel.id}"]`);
                     if (asa) asa.focus();
+                });
+            },
+
+            // Botones Subir / Bajar de una tarjeta (mobile): alternativa sin arrastre ni pulsación larga (WCAG 2.5.7).
+            // Mueve el nivel, avisa la nueva posición y devuelve el foco al mismo botón.
+            moverConBoton(i, delta) {
+                const nivel = this.estado.niveles[i];
+                if (!nivel || !this.moverNivel(i, i + delta)) return;
+                this.anuncioOrden = `${nivel.nombre}: posición ${i + delta + 1} de ${this.estado.niveles.length}`;
+                this.$nextTick(() => {
+                    // x-for reubica la tarjeta (y el foco se pierde): se enfoca de nuevo el mismo botón. Si la tarjeta llegó a un
+                    // extremo, ese botón quedó deshabilitado: el foco pasa al contrario para poder seguir moviéndola.
+                    const tarjeta = this.$root.querySelector(`li.nivel-tarjeta[data-id="${nivel.id}"]`);
+                    if (!tarjeta) return;
+                    const mismo = tarjeta.querySelector(`[data-mover="${delta < 0 ? 'subir' : 'bajar'}"]`);
+                    const contrario = tarjeta.querySelector(`[data-mover="${delta < 0 ? 'bajar' : 'subir'}"]`);
+                    (mismo && !mismo.disabled ? mismo : contrario).focus();
                 });
             },
 
