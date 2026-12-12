@@ -1,0 +1,69 @@
+{% comment %}
+    Una alerta del panel de la campana. Contexto: alerta (ver el contrato en alertas/templatetags/campana_alertas.py) y request.
+
+    Alerta nueva (sin revisar) = punto azul a la izquierda + nombre en semibold. Es estado del componente Alpine
+    (`esNueva`), no solo del servidor: al cerrar el panel desaparece sin recargar la página.
+
+    Toda la fila es clicable: el enlace "Ver perfil" se estira sobre la fila (after:absolute after:inset-0). Así hay un
+    solo enlace por fila, con nombre accesible propio, y en mobile el área de toque es la fila entera.
+
+    Colores por nivel: el tag entrega `alerta.nivel.fondo` y `alerta.nivel.texto` (clases de Tailwind, p. ej. bg-rojo-fondo /
+    text-rojo-oscuro). `gris` no tiene esos tonos en la paleta y el tag lo resuelve con un gris legible. Son clases dinámicas:
+    el CDN de Tailwind las genera porque aparecen en el HTML ya renderizado.
+
+    Accesibilidad: la fila nueva anuncia "Alerta nueva:" (sr-only); el cambio de nivel se lee "cambió de X a Y"; el hover/foco usa
+    blanco-fondo al 60 % porque con el 100 % el texto gris-texto (fecha, curso) bajaba de 4,5:1 (4,39 → 4,56).
+
+    Casos límite: el nombre se corta con "…" (una línea); el curso y el RUT pasan a una segunda línea en pantallas muy
+    angostas sin partirse a la mitad; la insignia del nivel ocupa como máximo el 45 % del ancho y corta con "…" si el nombre
+    del nivel es largo (hasta 20 caracteres); sin nivel anterior se omite el "→" de la línea de asistencia.
+{% endcomment %}
+<li data-campana-fila
+    class="relative min-h-[100px] border-b border-gris-claro transition-colors last:border-b-0 hover:bg-blanco-fondo/60 has-[:focus-visible]:bg-blanco-fondo/60 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-inset has-[:focus-visible]:ring-azul">
+    {% if alerta.nueva %}
+    <!-- Punto azul: alerta nueva -->
+    <span x-show="esNueva({{ alerta.id }})" aria-hidden="true"
+        class="absolute left-[2px] top-6 h-2 w-2 rounded-full bg-azul-brillante"></span>
+    {% endif %}
+
+    <div class="px-3 py-3">
+        <!-- Alumno + nivel -->
+        <div class="flex items-center justify-between gap-2">
+            <div class="flex min-w-0 items-center gap-2">
+                <span class="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-lg {{ alerta.nivel.fondo }}">
+                    <i data-lucide="triangle-alert" class="h-4 w-4 {{ alerta.nivel.texto }}"></i>
+                </span>
+                <div class="min-w-0">
+                    <p class="truncate text-sm leading-4 text-negro-texto"
+                        :class="esNueva({{ alerta.id }}) ? 'font-semibold' : 'font-normal'">
+                        {% if alerta.nueva %}<span x-show="esNueva({{ alerta.id }})" class="sr-only">Alerta nueva: </span>{% endif %}{{ alerta.alumno.nombre }}
+                    </p>
+                    <p class="text-xs leading-4 text-gris-texto">
+                        <span class="whitespace-nowrap">{{ alerta.curso.nivel_romano }}° Medio {{ alerta.curso.grupo }}</span> ·
+                        <span class="whitespace-nowrap">{{ alerta.alumno.rut }}</span>
+                    </p>
+                </div>
+            </div>
+            <span class="inline-flex max-w-[45%] shrink-0 items-center rounded-full {{ alerta.nivel.fondo }} px-2 py-0.5 text-[10px] font-medium leading-4 {{ alerta.nivel.texto }}">
+                <span class="truncate">{{ alerta.nivel.nombre }}</span>
+            </span>
+        </div>
+
+        <!-- Asistencia y cambio de nivel (si no hay estado anterior, se omite el "→").
+             Un lector de pantalla dice "cambió de Atención a Crítico" (la flecha es solo visual y se oculta) -->
+        <p class="mt-1 text-xs leading-4 text-negro-texto">
+            Asistencia {{ alerta.porcentaje }}{% if alerta.nivel_anterior %} · <span class="sr-only">cambió de </span>{{ alerta.nivel_anterior }} <span aria-hidden="true">&rarr;</span><span class="sr-only">a</span> {{ alerta.nivel.nombre }}{% endif %}
+        </p>
+
+        <!-- Fecha + ver perfil (mismo destino que la tarjeta del listado) -->
+        <div class="mt-0.5 flex items-center justify-between text-xs leading-4">
+            <span class="text-gris-texto">{{ alerta.fecha|date:"d/m/Y" }}</span>
+            <a href="{% url 'perfil_alumno' alerta.alumno.id %}?tab=alertas&next={{ request.get_full_path|urlencode }}"
+                aria-label="Ver perfil de {{ alerta.alumno.nombre }}"
+                class="inline-flex items-center gap-1 font-medium text-azul after:absolute after:inset-0 hover:underline focus:outline-none">
+                Ver perfil
+                <i data-lucide="arrow-right" class="h-2.5 w-2.5"></i>
+            </a>
+        </div>
+    </div>
+</li>

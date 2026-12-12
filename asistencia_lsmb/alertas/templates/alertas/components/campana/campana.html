@@ -1,0 +1,119 @@
+{% load static %}
+{% comment %}
+    Campana de notificaciones del header (la dibuja el tag {% campana_alertas %}, ver alertas/templatetags/campana_alertas.py).
+    Contexto: pendientes (int), etiqueta_badge ("3", "99+"), alertas (lista), ids_nuevas (lista de ids), texto_pie, error (bool), request.
+
+    Comportamiento: el badge cuenta las alertas sin revisar y SE QUEDA mientras el panel está abierto; las alertas nuevas
+    se ven con punto azul y nombre en semibold. Al cerrar el panel el badge desaparece y las alertas pasan a "revisadas"
+    (la próxima vez que se abre ya no tienen punto azul). El panel es un popover `absolute` pegado al botón (se mueve con
+    el scroll de la página); campana.js calcula su ancho, su posición horizontal, la flecha, su alto máximo y el alto de
+    la ventana de la lista (exactamente 5 filas, el resto con scroll).
+
+    Accesibilidad: el botón anuncia cuántas alertas hay sin revisar (el badge es solo visual); el panel es un diálogo no modal
+    (al abrir el foco pasa a él, Esc o el botón devuelven el foco a la campana y Tab hacia fuera lo cierra); la lista lleva
+    role="list" y la fila nueva lo dice con texto para lectores de pantalla.
+{% endcomment %}
+<div class="relative flex"
+     x-data="campanaAlertas({ pendientes: {{ pendientes }}, nuevas: [{{ ids_nuevas|join:', ' }}] })"
+     @keydown.escape.window="cerrar(true)"
+     @click.outside="cerrar(false)"
+     @focusout="alSalirElFoco($event)"
+     @resize.window="programarReubicar()"
+     @scroll.window.passive="programarReubicar()">
+
+    {# Debe cargarse antes que Alpine (que va con defer en base.html) para registrar el componente en `alpine:init` #}
+    <script src="{% static 'alertas/js/campana.js' %}"></script>
+
+    <!-- Botón de la campana. El aria-label dinámico (etiqueta()) agrega "N alertas sin revisar"; el valor fijo es solo el de partida -->
+    <button type="button" x-ref="boton" @click="alternar()"
+        class="group relative p-1.5 text-blanco rounded-md hover:text-azul-claro hover:bg-azul/60
+        transition-transform duration-200 ease-out motion-reduce:transition-none hover:scale-105 origin-center active:scale-95
+        focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blanco"
+        aria-label="Notificaciones" :aria-label="etiqueta()"
+        aria-haspopup="dialog" aria-expanded="false" aria-controls="campana-panel" :aria-expanded="abierto">
+        <i data-lucide="bell" class="w-6 h-6 md:w-7 md:h-7"></i>
+        {% if pendientes > 0 %}
+        <!-- Badge: alertas sin revisar. Se quita al cerrar el panel -->
+        <span x-show="pendientes > 0" aria-hidden="true"
+            x-transition:leave="transition ease-in duration-150 motion-reduce:transition-none"
+            x-transition:leave-start="opacity-100 scale-100"
+            x-transition:leave-end="opacity-0 scale-50"
+            class="absolute top-0 right-0 bg-rojo text-blanco text-[10px] font-bold min-w-[1rem] h-4 px-1 rounded-full flex items-center justify-center transition-colors">{{ etiqueta_badge }}</span>
+        {% endif %}
+    </button>
+
+    <!-- Panel (popover) con flecha hacia la campana -->
+    <div id="campana-panel" x-ref="panel" x-show="abierto" x-cloak style="display: none;"
+        role="dialog" aria-labelledby="campana-titulo" tabindex="-1"
+        x-transition:enter="transition ease-out duration-150 motion-reduce:transition-none"
+        x-transition:enter-start="opacity-0 scale-95"
+        x-transition:enter-end="opacity-100 scale-100"
+        x-transition:leave="transition ease-in duration-100 motion-reduce:transition-none"
+        x-transition:leave-start="opacity-100 scale-100"
+        x-transition:leave-end="opacity-0 scale-95"
+        class="group absolute top-full z-[55] focus:outline-none">
+
+        <!-- Flecha: su posición horizontal (--campana-flecha) la escribe campana.js para que caiga bajo la campana -->
+        <svg class="absolute -top-[21px] h-[22px] w-8 -translate-x-1/2 fill-current text-blanco-tarjeta"
+            style="left: var(--campana-flecha, 15rem)" viewBox="0 0 32 22" aria-hidden="true">
+            <path d="M0 22 16 0 32 22Z" />
+        </svg>
+
+        <!-- Tarjeta: campana.js le pone el alto máximo para que quepa en pantalla; la lista cede alto antes que la cabecera y el pie.
+             Con el teclado, al abrir el foco queda en el panel y se dibuja un anillo azul alrededor (group-focus-visible) -->
+        <div x-ref="tarjeta" class="flex flex-col overflow-hidden rounded-xl bg-blanco-tarjeta shadow-xl ring-1 ring-black/5 group-focus-visible:ring-2 group-focus-visible:ring-azul">
+
+            <!-- Cabecera (min-h: si el usuario agranda la letra del navegador, crece en vez de recortar el texto) -->
+            <div class="flex min-h-[52px] flex-none items-center justify-between border-b border-gris-claro px-4">
+                <h2 id="campana-titulo" class="text-sm font-semibold text-negro-texto">Notificaciones</h2>
+                <!-- px-2 py-1.5 -mr-2: área de toque de 28 px de alto (mínimo 24 px, WCAG 2.5.8) sin mover el texto -->
+                <a href="{% url 'alertas' %}"
+                    class="-mr-2 inline-flex items-center gap-0.5 rounded px-2 py-1.5 text-xs font-semibold text-azul hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-azul">
+                    Ir a alertas
+                    <i data-lucide="arrow-right" class="h-4 w-4"></i>
+                </a>
+            </div>
+
+            <!-- Lista: ventana fija de 5 filas con scroll hasta 10. max-h-[500px] es el valor de partida (5 filas de 100 px);
+                 campana.js lo reemplaza por el alto exacto de las 5 primeras filas, sea cual sea la tipografía.
+                 Con menos de 5 alertas el panel se encoge; sin alertas (o con error) en su lugar va un mensaje. -->
+            <div x-ref="lista"
+                class="relative min-h-0 max-h-[500px] overflow-y-auto overscroll-contain [scrollbar-width:thin] [scrollbar-color:#B1B1B1_transparent]">
+                {% if error %}
+                <!-- Error al cargar (el detalle queda en el log del servidor) -->
+                <div class="flex flex-col items-center gap-1 px-6 py-8 text-center">
+                    <span class="mb-2 flex h-10 w-10 items-center justify-center rounded-full bg-rojo-fondo">
+                        <i data-lucide="circle-alert" class="h-5 w-5 text-rojo-oscuro"></i>
+                    </span>
+                    <p class="text-sm font-semibold text-negro-texto">No se pudieron cargar las alertas</p>
+                    <p class="text-xs text-gris-texto">Recarga la página para intentarlo de nuevo.</p>
+                </div>
+                {% elif alertas %}
+                {# role="list": Safari/VoiceOver quita la semántica de lista cuando el estilo es list-style: none (Tailwind) #}
+                <ul role="list" aria-label="Alertas recientes">
+                    {% for alerta in alertas %}
+                    {% include 'alertas/components/campana/fila-alerta.html' %}
+                    {% endfor %}
+                </ul>
+                {% else %}
+                <!-- Sin alertas recientes -->
+                <div class="flex flex-col items-center gap-1 px-6 py-8 text-center">
+                    <span class="mb-2 flex h-10 w-10 items-center justify-center rounded-full bg-blanco-fondo">
+                        <i data-lucide="bell-off" class="h-5 w-5 text-gris-texto"></i>
+                    </span>
+                    <p class="text-sm font-semibold text-negro-texto">No hay alertas recientes</p>
+                    <p class="text-xs text-gris-texto">Las alertas nuevas aparecerán aquí.</p>
+                </div>
+                {% endif %}
+            </div>
+
+            <!-- Pie fijo (queda siempre visible: está fuera del área con scroll). El texto lo arma el tag según la cantidad
+                 ("Mostrando 1 alerta", "Mostrando 3 alertas", "Mostrando las 10 alertas más recientes"); sin alertas no hay pie -->
+            {% if texto_pie %}
+            <p class="flex h-[42px] flex-none items-center justify-center border-t border-gris-claro text-[10px] text-gris-texto">
+                {{ texto_pie }}
+            </p>
+            {% endif %}
+        </div>
+    </div>
+</div>
