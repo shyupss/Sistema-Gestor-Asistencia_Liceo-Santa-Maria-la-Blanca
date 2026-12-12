@@ -1,16 +1,37 @@
-{% with c=nivel.color %}
-<a href="{% if nivel_actual == nivel.slug %}{% querystring nivel=None page=None %}{% else %}{% querystring nivel=nivel.slug page=None %}{% endif %}"
-    class="inline-flex items-center gap-1.5 rounded-full border px-2 py-1 text-sm font-medium shadow-sm
-    bg-{{ c }}-fondo text-{{ c }}-oscuro
-    {% if nivel_actual == nivel.slug %}border-{{ c }}{% else %}border-transparent{% endif %}
-    transition duration-200 ease-out hover:scale-105 origin-center active:scale-95"
+{% comment %}
+    Pastilla de filtro de un nivel: botón de alternancia (aria-pressed). Parámetro: nivel (id, nombre, color, cuenta,
+    activo, clases). Va dentro de filtro-niveles.html: esActivo() y alternar() son del componente filtroNiveles.
+    Activa = borde del color del nivel + check en lugar del triángulo (el borde solo no se distingue cuando hay varias
+    activas ni sin ver el color).
+    El servidor pinta el estado inicial (borde, ícono y aria-pressed) y Alpine lo mantiene al alternar: la clase del
+    borde estática es la misma que devuelve el :class. Los dos íconos van en </span> con x-show: Lucide reemplaza cada
+    </i> por un </svg>, así que un </i> con bindings de Alpine dejaría de existir.
+    shrink-0: la fila es de una sola línea y filtro-niveles.js mide el ancho natural de cada pastilla (el nombre largo se
+    recorta con truncate, no porque la fila se comprima). Ese script también oculta las que no caben.
+    Tope de ancho: 13rem, o el ancho de la fila menos 5rem (el "+N" y su separación) si es menor. Así una pastilla activa
+    con nombre largo siempre cabe junto al "+N" en una pantalla angosta o con la letra agrandada. Va en rem (como el "+N")
+    para que escale con el tamaño del texto.
+{% endcomment %}
+<button type="button" data-nivel-id="{{ nivel.id }}" title="{{ nivel.nombre }}"
+    @click="alternar({{ nivel.id }})"
+    aria-pressed="{% if nivel.activo %}true{% else %}false{% endif %}"
+    :aria-pressed="esActivo({{ nivel.id }}) ? 'true' : 'false'"
+    aria-label="{{ nivel.nombre }}: {{ nivel.cuenta }} alerta{{ nivel.cuenta|pluralize }}"
+    class="inline-flex max-w-[min(13rem,calc(100%_-_5rem))] shrink-0 items-center gap-1.5 rounded-full border-[1.5px] px-2 py-1 text-sm font-medium shadow-sm
+    {{ nivel.clases.fondo }} {{ nivel.clases.texto }}
+    {% if nivel.activo %}{{ nivel.clases.borde }}{% else %}border-transparent{% endif %}
+    transition duration-200 ease-out hover:scale-105 origin-center active:scale-95
+    focus:outline-none focus-visible:ring-2 focus-visible:ring-azul"
+    :class="esActivo({{ nivel.id }}) ? '{{ nivel.clases.borde }}' : 'border-transparent'"
 >
-    <i data-lucide="triangle-alert" class="h-3 w-3"></i>
-    {{ nivel.nombre }}
-    <span class="font-semibold text-xs bg-{{ c }}-contraste/60
-        flex items-center justify-center w-auto h-5 p-1 min-w-5 rounded-full"
-    >
+    <span x-show="!esActivo({{ nivel.id }})" class="flex shrink-0" {% if nivel.activo %}style="display: none;"{% endif %}>
+        <i data-lucide="triangle-alert" class="h-3 w-3"></i>
+    </span>
+    <span x-show="esActivo({{ nivel.id }})" class="flex shrink-0" {% if not nivel.activo %}style="display: none;"{% endif %}>
+        <i data-lucide="check" class="h-3 w-3 stroke-[3]"></i>
+    </span>
+    <span class="min-w-0 truncate">{{ nivel.nombre }}</span>
+    <span class="flex h-5 w-auto min-w-5 shrink-0 items-center justify-center rounded-full p-1 text-xs font-semibold {{ nivel.clases.cuenta }}">
         {{ nivel.cuenta|default:0 }}
     </span>
-</a>
-{% endwith %}
+</button>
