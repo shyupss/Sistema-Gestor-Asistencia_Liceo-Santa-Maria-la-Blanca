@@ -8,7 +8,7 @@ Uso (templates/components/base/header.html):
 Es un `inclusion_tag` (y no un context processor ni un endpoint) por tres razones:
   * el HTML llega armado en la misma respuesta de la página: el badge no "aparece tarde" ni hay una petición extra;
   * no hay que tocar settings.py;
-  * la consulta sólo corre en las páginas que realmente dibujan el header (un context processor correría en todos
+  * la consulta solo corre en las páginas que realmente dibujan el header (un context processor correría en todos
     los renders de cualquier template).
 
 Si falla la carga de datos la campana se degrada (sin badge, el panel muestra un aviso de error) y se registra el error
@@ -35,6 +35,12 @@ Lo que agrega `campana_alertas` antes de dibujar (quien arma los datos no tiene 
     texto_pie        str   texto del pie del panel según la cantidad de alertas ('' = sin pie)
     ids_nuevas       list  ids de las alertas nuevas (campana.js las usa para quitar el punto azul al cerrar)
     request          el request de la página (un inclusion_tag no hereda el contexto; lo usa el enlace "Ver perfil")
+
+Opcionales (los entrega el backend real, ver la propuesta de la fase 5; si faltan quedan vacíos y no se avisa al servidor):
+
+    corte        str   instante ISO en que se armó la página (campana.js lo devuelve al avisar "ya vi las alertas")
+    url_vistas   str   URL del endpoint POST que guarda ese aviso
+    csrf         str   token CSRF para ese POST
 """
 import logging
 from datetime import timedelta
@@ -180,11 +186,7 @@ def _con_clases_nivel(alerta):
 def _datos_campana(request):
     """Datos de la campana para quien hace la petición (contrato en el docstring del módulo).
 
-    TODO(backend) (fase 5): reemplazar el mock por datos reales de la app `alertas`:
-      * período: `periodo_actual()`
-      * alcance: `funcionario_actual(request)` + `cursos_en_alcance(...)` (si no hay funcionario, todas las alertas)
-      * `pendientes`: conteo de alertas vigentes sin revisar
-      * `alertas`: las `MAX_ALERTAS_PANEL` más recientes (vigentes, revisadas o no)
+    TODO(backend): reemplazar el mock por datos reales.
     """
     return _datos_prueba()
 
@@ -201,8 +203,9 @@ def campana_alertas(context):
         logger.exception('No se pudieron cargar las notificaciones de la campana')
         datos = {'pendientes': 0, 'alertas': [], 'error': True}
     datos['request'] = request
+    for clave in ('corte', 'url_vistas', 'csrf'):
+        datos.setdefault(clave, '')
     datos['etiqueta_badge'] = etiqueta_badge(datos['pendientes'])
     datos['texto_pie'] = texto_pie(len(datos['alertas']))
-    # Ids de las alertas nuevas: campana.js los usa para quitar el punto azul de "no revisada" cuando se cierra el panel
     datos['ids_nuevas'] = [alerta['id'] for alerta in datos['alertas'] if alerta['nueva']]
     return datos

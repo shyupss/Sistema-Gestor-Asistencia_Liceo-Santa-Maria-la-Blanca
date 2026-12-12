@@ -2,21 +2,23 @@
 {% comment %}
     Campana de notificaciones del header (la dibuja el tag {% campana_alertas %}, ver alertas/templatetags/campana_alertas.py).
     Contexto: pendientes (int), etiqueta_badge ("3", "99+"), alertas (lista), ids_nuevas (lista de ids), texto_pie, error (bool), request.
+    Opcionales (los entrega el backend; vacíos = no se avisa al servidor): corte (ISO), url_vistas, csrf.
 
     Comportamiento: el badge cuenta las alertas sin revisar y SE QUEDA mientras el panel está abierto; las alertas nuevas
-    se ven con punto azul y nombre en semibold. Al cerrar el panel el badge desaparece y las alertas pasan a "revisadas"
-    (la próxima vez que se abre ya no tienen punto azul). El panel es un popover `absolute` pegado al botón (se mueve con
-    el scroll de la página); campana.js calcula su ancho, su posición horizontal, la flecha, su alto máximo y el alto de
-    la ventana de la lista (exactamente 5 filas, el resto con scroll).
+    se ven con punto azul y nombre en semibold. Al cerrar el panel el badge desaparece y las alertas pasan a "vistas"
+    (la próxima vez que se abre ya no tienen punto azul) y campana.js avisa al servidor. El panel es un popover
+    `absolute` pegado al botón (se mueve con el scroll de la página); campana.js calcula su ancho, su posición
+    horizontal, la flecha, su alto máximo y el alto de la ventana de la lista (exactamente 5 filas, el resto con scroll).
 
     Accesibilidad: el botón anuncia cuántas alertas hay sin revisar (el badge es solo visual); el panel es un diálogo no modal
     (al abrir el foco pasa a él, Esc o el botón devuelven el foco a la campana y Tab hacia fuera lo cierra); la lista lleva
     role="list" y la fila nueva lo dice con texto para lectores de pantalla.
 {% endcomment %}
 <div class="relative flex"
-     x-data="campanaAlertas({ pendientes: {{ pendientes }}, nuevas: [{{ ids_nuevas|join:', ' }}] })"
+     x-data="campanaAlertas({ pendientes: {{ pendientes }}, nuevas: [{{ ids_nuevas|join:', ' }}], corte: '{{ corte }}', urlVistas: '{{ url_vistas }}', csrf: '{{ csrf }}' })"
      @keydown.escape.window="cerrar(true)"
      @click.outside="cerrar(false)"
+     @pagehide.window="alSalirDeLaPagina()"
      @focusout="alSalirElFoco($event)"
      @resize.window="programarReubicar()"
      @scroll.window.passive="programarReubicar()">

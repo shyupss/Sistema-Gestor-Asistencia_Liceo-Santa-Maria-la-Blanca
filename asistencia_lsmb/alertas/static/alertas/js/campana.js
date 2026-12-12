@@ -10,7 +10,9 @@
       - ubicar el panel bajo la campana: ancho, posición horizontal, flecha y alto máximo;
       - ajustar la lista a una ventana de exactamente 5 filas (el resto, con scroll);
       - alertas nuevas: `esNueva(id)` pinta el punto azul y el semibold; al cerrar el panel el badge desaparece y las
-        alertas quedan como "revisadas" (el aviso al servidor es un TODO de la fase 5).
+        alertas quedan como "vistas" (la próxima vez ya no tienen punto azul);
+      - avisar al servidor que se vieron (POST a `urlVistas`, con `corte` = instante en que se armó la página). Sin
+        `urlVistas` (mientras el backend no la entrega) no se envía nada y todo funciona igual en la página.
 */
 (() => {
     'use strict';
@@ -43,6 +45,13 @@
                 nuevas: Array.isArray(config.nuevas) ? config.nuevas.map(Number) : [],
                 // true cuando ya se cerró el panel con novedades: la próxima apertura las muestra como vistas
                 vistas: false,
+                // Aviso al servidor de que las alertas se vieron (los entrega el backend; ver propuesta de la fase 5):
+                //   corte     instante (ISO) en que el servidor armó esta página: solo se marca como visto lo que ya existía
+                //   urlVistas endpoint POST; vacío = no se avisa
+                //   csrf      token CSRF para la cabecera X-CSRFToken
+                corte: String(config.corte || ''),
+                urlVistas: String(config.urlVistas || ''),
+                csrf: String(config.csrf || ''),
 
                 esNueva(id) {
                     return this.nuevas.includes(id);
@@ -96,14 +105,35 @@
                 },
 
                 // Cerrar el panel = ya las vio: el badge desaparece y, al volver a abrirlo, las filas ya no tienen el
-                // punto azul (ver `abrir`).
+                // punto azul (ver `abrir`). Solo hay aviso al servidor si había novedades (a lo más uno por página).
                 marcarVistas() {
                     if (this.pendientes === 0 && this.nuevas.length === 0) return;
                     this.pendientes = 0;
                     this.vistas = true;
-                    // TODO(backend): avisar al servidor que las alertas del usuario quedaron revisadas (ver propuesta
-                    // de la fase 5). Ojo: si se sale de la página con el panel abierto (clic en "Ver perfil →") no hay
-                    // "cierre": habrá que llamarlo también en `pagehide` con `fetch(..., { keepalive: true })`.
+                    this.avisarVistas();
+                },
+
+                // POST fire-and-forget. `keepalive` hace que la petición sobreviva aunque la página se descargue (clic en
+                // "Ver perfil →" con el panel abierto). Si falla, la UI no cambia: el badge volvería en la próxima carga.
+                avisarVistas() {
+                    if (!this.urlVistas) return;
+                    try {
+                        fetch(this.urlVistas, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json', 'X-CSRFToken': this.csrf },
+                            body: JSON.stringify({ corte: this.corte }),
+                            credentials: 'same-origin',
+                            keepalive: true,
+                        }).catch(() => {});
+                    } catch (error) {
+                        // fetch no disponible o argumentos rechazados: no se avisa y la página sigue normal
+                    }
+                },
+
+                // Salir de la página con el panel abierto (clic en un enlace, recarga, cerrar la pestaña) no pasa por
+                // "cerrar": se cierra aquí para que el badge no reaparezca en la página siguiente.
+                alSalirDeLaPagina() {
+                    if (this.abierto) this.cerrar(false);
                 },
 
                 // Scroll y resize disparan muchos eventos: se recalcula una vez por cuadro
