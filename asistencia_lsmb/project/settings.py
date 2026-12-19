@@ -180,11 +180,6 @@ CELERY_BEAT_SCHEDULE = {
 # Apagado por defecto; las vistas de administración aún no tienen control de acceso.
 PERMITIR_AMBIENTE_PRUEBA = os.getenv("PERMITIR_AMBIENTE_PRUEBA", "").strip().lower() in {"1", "true", "yes"}
 
-FERIADOS_API_URL = os.getenv(
-    "FERIADOS_API_URL",
-    "https://date.nager.at/api/v3/PublicHolidays",
-)
-
 # Correo del funcionario que revisa alertas mientras no exista el login
 # (alertas/services/identidad.py). Vacío: la revisión responde 401 a todos.
 FUNCIONARIO_REVISOR_PRUEBA_EMAIL = os.getenv("FUNCIONARIO_REVISOR_PRUEBA_EMAIL", "").strip()

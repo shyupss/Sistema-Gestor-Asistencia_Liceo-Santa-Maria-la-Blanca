@@ -8,6 +8,7 @@ from reportes.models import ReporteGenerado
 from reportes.services.reportes_service import (
     generar_planilla_excel,
     generar_reporte_resumen_excel,
+    describir_alcance_cursos,
     nombre_rango,
     preparar_tabla_vista_previa,
     preparar_vista_previa,
@@ -111,12 +112,17 @@ def generar_reporte(request):
         cursos_seleccionados,
     )
     cursos_incluidos = cursos_seleccionados
+    resumen_cursos = describir_alcance_cursos(
+        cursos_incluidos,
+        cursos,
+    )
     if tipo == "planilla":
         archivo = generar_planilla_excel(
             periodo,
             semestre,
             vista_previa,
             cursos_incluidos,
+            resumen_cursos,
         )
     else:
         archivo = generar_reporte_resumen_excel(
@@ -125,6 +131,7 @@ def generar_reporte(request):
             semestre,
             vista_previa,
             cursos_incluidos,
+            resumen_cursos,
         )
 
     nombre = (
@@ -141,6 +148,10 @@ def generar_reporte(request):
             "anio": str(periodo.anio),
             "semestre": semestre,
             "formato": formato,
+            "cursos_total": len(cursos),
+            "todos_los_cursos": {
+                curso.pk for curso in cursos_incluidos
+            } == {curso.pk for curso in cursos},
         },
         estado="completado",
     )

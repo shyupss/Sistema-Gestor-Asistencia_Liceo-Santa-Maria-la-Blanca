@@ -49,20 +49,20 @@
                 </label>
             </div>
             <div class="mt-3 rounded-lg bg-gris-ultraclaro px-3 py-2 text-xs text-gris-texto">
-                <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
+                <div class="mb-3 flex flex-col items-center gap-2 text-center">
                     <span>Cursos (todos seleccionados por defecto):</span>
-                    <div class="flex gap-2">
+                    <div class="flex flex-wrap justify-center gap-3">
                         <button type="button" @click="seleccionarCursos(true)"
-                            class="rounded border border-gris-claro bg-white px-2 py-1 font-semibold hover:border-azul">
+                            class="whitespace-nowrap rounded border border-gris-claro bg-white px-3 py-1.5 font-semibold hover:border-azul">
                             Seleccionar todos
                         </button>
                         <button type="button" @click="seleccionarCursos(false)"
-                            class="rounded border border-gris-claro bg-white px-2 py-1 font-semibold hover:border-azul">
+                            class="whitespace-nowrap rounded border border-gris-claro bg-white px-3 py-1.5 font-semibold hover:border-azul">
                             Deseleccionar todos
                         </button>
                     </div>
                 </div>
-                <div x-ref="cursos" class="flex flex-wrap items-center gap-2">
+                <div x-ref="cursos" class="flex flex-wrap items-center justify-center gap-2">
                 {% for curso in cursos %}
                 <label class="rounded bg-white px-2 py-1">
                     <input type="checkbox" name="curso" value="{{ curso.pk }}" {% if curso in cursos_seleccionados %}checked{% endif %}>
@@ -146,19 +146,29 @@
 
         <h2 class="mb-3 mt-6 text-sm font-bold text-azul">4. Reportes generados</h2>
         <div class="overflow-x-auto rounded-lg border border-gris-claro">
-            <table class="w-full min-w-[520px] text-left text-xs">
+            <table class="w-full min-w-[640px] text-left text-xs">
                 <thead class="bg-gris-ultraclaro text-gris-texto">
                     <tr>
-                        <th class="w-[45%] px-3 py-2">Reporte</th>
+                        <th class="w-[32%] px-3 py-2">Reporte</th>
+                        <th class="w-[18%] px-3 py-2">Cursos</th>
                         <th class="w-[25%] px-3 py-2">Fecha</th>
-                        <th class="w-[20%] px-3 py-2">Estado</th>
-                        <th class="w-[10%]"></th>
+                        <th class="w-[17%] px-3 py-2">Estado</th>
+                        <th class="w-[8%]"></th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-gris-claro text-negro-texto">
                     {% for reporte_generado in reportes_generados %}
                     <tr>
                         <td class="px-3 py-2">{{ reporte_generado.nombre }}</td>
+                        <td class="px-3 py-2">
+                            {% if reporte_generado.filtros.todos_los_cursos %}
+                            Todos ({{ reporte_generado.filtros.cursos_total }})
+                            {% elif reporte_generado.filtros.cursos_total %}
+                            {{ reporte_generado.cursos_ids|length }} de {{ reporte_generado.filtros.cursos_total }}
+                            {% else %}
+                            {{ reporte_generado.cursos_ids|length }} cursos
+                            {% endif %}
+                        </td>
                         <td class="px-3 py-2">{{ reporte_generado.creado_en|date:"d/m/Y H:i" }}</td>
                         <td class="px-3 py-2">
                             {% if reporte_generado.estado == "expirado" %}
@@ -180,7 +190,7 @@
                         </td>
                     </tr>
                     {% empty %}
-                    <tr><td colspan="4" class="px-3 py-4 text-center text-gris-texto">Aún no se han generado reportes.</td></tr>
+                    <tr><td colspan="5" class="px-3 py-4 text-center text-gris-texto">Aún no se han generado reportes.</td></tr>
                     {% endfor %}
                 </tbody>
             </table>

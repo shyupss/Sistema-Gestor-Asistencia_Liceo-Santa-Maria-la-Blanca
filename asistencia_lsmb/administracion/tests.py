@@ -105,8 +105,7 @@ class ValidarArchivoCargaTests(TestCase):
             "alumno con punto",
         )
 
-    @patch("asistencia.services.feriados.obtener_feriados", return_value=set())
-    def test_carga_asistencia_resuelve_nombre_sin_rut(self, _obtener_feriados):
+    def test_carga_asistencia_resuelve_nombre_sin_rut_en_feriado_no_irrenunciable(self):
         periodo = PeriodoAcademico.objects.create(
             anio=2026,
             fecha_inicio=date(2026, 3, 1),
@@ -136,14 +135,14 @@ class ValidarArchivoCargaTests(TestCase):
             {
                 "rut": "",
                 "nombre": "Ana Pérez (22/04)",
-                "fecha": "2026-08-03",
+                "fecha": "2026-08-20",
                 "estado": "A",
                 "fila": 5,
             },
             {
                 "rut": "",
                 "nombre": "Ana Pérez (22/04)",
-                "fecha": "2026-08-04",
+                "fecha": "2026-08-21",
                 "estado": "P",
                 "fila": 5,
             },

@@ -22,11 +22,6 @@ UN_DIA = datetime.timedelta(days=1)
 
 class CargaAlertasTests(TestCase):
     def setUp(self):
-        # La validación de feriados consulta una API externa.
-        parche = mock.patch("asistencia.services.feriados.obtener_feriados", return_value=set())
-        parche.start()
-        self.addCleanup(parche.stop)
-
         anio = timezone.localdate().year
         self.periodo = PeriodoAcademico.objects.create(
             anio=anio, fecha_inicio=datetime.date(anio, 1, 1), fecha_fin=datetime.date(anio, 12, 31),

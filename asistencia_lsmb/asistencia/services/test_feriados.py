@@ -1,31 +1,25 @@
 from datetime import date
-from unittest.mock import patch
 
-from django.core.cache import cache
 from django.test import SimpleTestCase
 
-from .feriados import FeriadosError, obtener_feriados, validar_dia_asistencia
+from .feriados import FeriadosError, validar_dia_asistencia
 
 
 class FeriadosServiceTests(SimpleTestCase):
-    def setUp(self):
-        cache.clear()
-
-    @patch("asistencia.services.feriados.urlopen")
-    def test_obtiene_y_cachea_feriados_del_año(self, urlopen):
-        respuesta = urlopen.return_value.__enter__.return_value
-        respuesta.__iter__.return_value = iter([])
-        respuesta.read.return_value = b'[{"date": "2026-09-18"}]'
-
-        with patch("asistencia.services.feriados.json.load", return_value=[
-            {"date": "2026-09-18"},
-        ]):
-            self.assertEqual(obtener_feriados(2026), {"2026-09-18"})
-            self.assertEqual(obtener_feriados(2026), {"2026-09-18"})
-
-        urlopen.assert_called_once()
-
-    @patch("asistencia.services.feriados.obtener_feriados", return_value={"2026-09-18"})
-    def test_rechaza_un_feriado(self, _obtener_feriados):
-        with self.assertRaises(FeriadosError):
+    def test_rechaza_un_feriado_irrenunciable(self):
+        with self.assertRaisesRegex(FeriadosError, "irrenunciable"):
             validar_dia_asistencia(date(2026, 9, 18))
+
+    def test_rechaza_todos_los_feriados_irrenunciables_fijos(self):
+        for fecha in (
+            date(2026, 1, 1),
+            date(2026, 5, 1),
+            date(2026, 9, 18),
+            date(2026, 9, 19),
+            date(2026, 12, 25),
+        ):
+            with self.subTest(fecha=fecha), self.assertRaises(FeriadosError):
+                validar_dia_asistencia(fecha)
+
+    def test_permite_feriado_no_irrenunciable_del_20_de_agosto(self):
+        validar_dia_asistencia(date(2026, 8, 20))

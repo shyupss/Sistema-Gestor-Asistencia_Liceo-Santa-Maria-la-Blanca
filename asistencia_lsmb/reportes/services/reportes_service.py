@@ -47,6 +47,28 @@ def sufijo_rango(semestre):
     return "anio_completo" if semestre == "3" else f"semestre_{semestre}"
 
 
+def describir_alcance_cursos(cursos_incluidos, cursos_disponibles):
+    incluidos = sorted(cursos_incluidos, key=lambda curso: (curso.nivel, curso.grupo))
+    disponibles_ids = {curso.pk for curso in cursos_disponibles}
+    incluidos_ids = {curso.pk for curso in incluidos}
+    grupos = {}
+    for curso in incluidos:
+        grupos.setdefault(curso.nivel, (curso.nivel_romano, []))[1].append(
+            curso.grupo
+        )
+
+    detalle = " · ".join(
+        f"{nivel_romano}°: {', '.join(grupos[nivel][1])}"
+        for nivel, (nivel_romano, _) in sorted(grupos.items())
+    )
+    cantidad = (
+        f"Todos ({len(disponibles_ids)})"
+        if disponibles_ids and incluidos_ids == disponibles_ids
+        else f"{len(incluidos)} de {len(disponibles_ids)}"
+    )
+    return f"{cantidad} — {detalle}" if detalle else cantidad
+
+
 def resolver_filtros(request, periodos):
     anios = {str(periodo.anio): periodo for periodo in periodos}
     anio_actual = str(timezone.localdate().year)
@@ -431,12 +453,50 @@ def preparar_filas_reporte_mensual(periodo, fecha_inicio, fecha_fin, cursos):
     return encabezados, filas
 
 
-def generar_planilla_excel(periodo, semestre, vista_previa, cursos):
+def generar_planilla_excel(
+    periodo,
+    semestre,
+    vista_previa,
+    cursos,
+    resumen_cursos,
+):
     workbook = Workbook()
     workbook.remove(workbook.active)
 
     fecha_inicio = vista_previa["fecha_inicio"]
     fecha_fin = vista_previa["fecha_fin"]
+
+    alcance = workbook.create_sheet(title="Alcance")
+    alcance.sheet_view.showGridLines = False
+    alcance.page_setup.fitToWidth = 1
+    alcance.sheet_properties.pageSetUpPr.fitToPage = True
+    alcance.merge_cells("A1:F1")
+    alcance["A1"] = "Alcance de la planilla de asistencia"
+    alcance["A1"].font = Font(bold=True, size=14, color="FFFFFF")
+    alcance["A1"].fill = PatternFill("solid", fgColor="1E3A8A")
+    alcance["A1"].alignment = Alignment(horizontal="center")
+    alcance["A3"] = "Período académico"
+    alcance["B3"] = periodo.anio
+    alcance["A4"] = "Rango"
+    alcance["B4"] = (
+        f"{nombre_rango(semestre)}: "
+        f"{fecha_inicio:%d/%m/%Y} al {fecha_fin:%d/%m/%Y}"
+    )
+    alcance["A5"] = "Cursos incluidos"
+    alcance.merge_cells("B5:F5")
+    alcance["B5"] = resumen_cursos
+    for fila in range(3, 6):
+        etiqueta = alcance.cell(row=fila, column=1)
+        etiqueta.font = Font(bold=True, color="1E3A8A")
+        etiqueta.fill = PatternFill("solid", fgColor="EAF0F8")
+        alcance.cell(row=fila, column=2).alignment = Alignment(
+            vertical="center",
+            wrap_text=True,
+        )
+    alcance.row_dimensions[5].height = 32
+    alcance.column_dimensions["A"].width = 22
+    for columna in "BCDEF":
+        alcance.column_dimensions[columna].width = 18
 
     for curso in cursos:
         nombre_hoja = f"{curso.nivel_romano}{curso.grupo}"
@@ -562,6 +622,7 @@ def generar_reporte_resumen_excel(
     semestre,
     vista_previa,
     cursos,
+    resumen_cursos,
 ):
     fecha_inicio = vista_previa["fecha_inicio"]
     fecha_fin = vista_previa["fecha_fin"]
@@ -623,17 +684,26 @@ def generar_reporte_resumen_excel(
         ),
     )
     hoja.cell(row=2, column=1).alignment = Alignment(horizontal="center")
+    hoja.merge_cells(start_row=3, start_column=1, end_row=3, end_column=len(encabezados))
+    hoja.cell(row=3, column=1, value=f"Cursos incluidos: {resumen_cursos}")
+    hoja.cell(row=3, column=1).alignment = Alignment(
+        horizontal="left",
+        vertical="center",
+        wrap_text=True,
+    )
+    hoja.row_dimensions[3].height = 30
 
     for columna, encabezado in enumerate(encabezados, start=1):
-        celda = hoja.cell(row=3, column=columna, value=encabezado)
+        celda = hoja.cell(row=4, column=columna, value=encabezado)
         celda.font = Font(bold=True, color="FFFFFF")
         celda.fill = PatternFill("solid", fgColor="1E3A8A")
         celda.alignment = Alignment(horizontal="center", vertical="center")
 
+    hoja.freeze_panes = "A5"
     columna_porcentaje = (
         len(encabezados) if tipo == "mensual" else len(encabezados) - 1
     )
-    for numero_fila, fila in enumerate(filas, start=4):
+    for numero_fila, fila in enumerate(filas, start=5):
         for columna, valor in enumerate(fila, start=1):
             celda = hoja.cell(row=numero_fila, column=columna, value=valor)
             celda.alignment = Alignment(vertical="center")
@@ -642,7 +712,7 @@ def generar_reporte_resumen_excel(
                     celda.number_format = "0.0%"
 
     hoja.auto_filter.ref = (
-        f"A3:{get_column_letter(len(encabezados))}{3 + len(filas)}"
+        f"A4:{get_column_letter(len(encabezados))}{4 + len(filas)}"
     )
     for columna in range(1, len(encabezados) + 1):
         hoja.column_dimensions[get_column_letter(columna)].width = 18

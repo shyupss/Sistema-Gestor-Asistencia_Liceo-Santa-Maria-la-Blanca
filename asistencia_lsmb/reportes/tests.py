@@ -260,8 +260,10 @@ class VistaPreviaReportesTests(TestCase):
                 libro = load_workbook(BytesIO(contenido), read_only=True)
                 hoja = libro["Resumen anual"]
                 self.assertIn("Año completo", hoja["A2"].value)
-                self.assertEqual(hoja["D4"].value, 2)
-                self.assertEqual(hoja["E4"].value, 1)
+                self.assertIn("1 de 2 — I°: A", hoja["A3"].value)
+                self.assertEqual(hoja["A4"].value, "Curso")
+                self.assertEqual(hoja["D5"].value, 2)
+                self.assertEqual(hoja["E5"].value, 1)
 
                 reporte = ReporteGenerado.objects.get()
                 self.assertEqual(reporte.semestre, "3")
@@ -356,6 +358,11 @@ class VistaPreviaReportesTests(TestCase):
                 )
                 contenido = b"".join(respuesta.streaming_content)
                 libro = load_workbook(BytesIO(contenido), read_only=True)
+                self.assertEqual(libro.sheetnames[0], "Alcance")
+                alcance = libro["Alcance"]
+                self.assertEqual(alcance["A3"].value, "Período académico")
+                self.assertEqual(alcance["B4"].value, "Semestre 1: 01/03/2026 al 30/06/2026")
+                self.assertEqual(alcance["B5"].value, "1 de 2 — I°: A")
                 hoja = libro["IA"]
                 self.assertEqual(
                     hoja["A1"].value,
@@ -367,7 +374,13 @@ class VistaPreviaReportesTests(TestCase):
                 self.assertEqual(reporte.tipo, "planilla")
                 self.assertEqual(reporte.estado, "completado")
                 self.assertEqual(reporte.cursos_ids, [self.curso_a.pk])
+                self.assertEqual(reporte.filtros["cursos_total"], 2)
+                self.assertFalse(reporte.filtros["todos_los_cursos"])
                 self.assertTrue(reporte.archivo.name.endswith(".xlsx"))
+                self.assertContains(
+                    self.client.get(reverse("reportes")),
+                    "1 de 2",
+                )
         finally:
             shutil.rmtree(media_root, ignore_errors=True)
 
@@ -501,15 +514,17 @@ class VistaPreviaReportesTests(TestCase):
                 contenido = b"".join(respuesta.streaming_content)
                 libro = load_workbook(BytesIO(contenido), read_only=True)
                 hoja = libro["Resumen mensual"]
-                self.assertEqual(hoja["A4"].value, "Marzo")
-                self.assertEqual(hoja["A5"].value, "Abril")
-                self.assertEqual(hoja["B5"].value, "I°A")
-                self.assertEqual(hoja["D5"].value, 1)
-                self.assertEqual(hoja["E5"].value, 1)
-                self.assertEqual(hoja["F5"].value, 1)
-                self.assertEqual(hoja["G5"].value, 0)
-                self.assertEqual(hoja["H5"].value, 1)
-                self.assertIsNone(hoja["H4"].value)
+                self.assertEqual(hoja["A3"].value, "Cursos incluidos: 1 de 2 — I°: A")
+                self.assertEqual(hoja["A4"].value, "Mes")
+                self.assertEqual(hoja["A5"].value, "Marzo")
+                self.assertEqual(hoja["A6"].value, "Abril")
+                self.assertEqual(hoja["B6"].value, "I°A")
+                self.assertEqual(hoja["D6"].value, 1)
+                self.assertEqual(hoja["E6"].value, 1)
+                self.assertEqual(hoja["F6"].value, 1)
+                self.assertEqual(hoja["G6"].value, 0)
+                self.assertEqual(hoja["H6"].value, 1)
+                self.assertIsNone(hoja["H5"].value)
 
                 reporte = ReporteGenerado.objects.get()
                 self.assertEqual(reporte.tipo, "mensual")
@@ -546,7 +561,10 @@ class VistaPreviaReportesTests(TestCase):
                         "formato": "Excel",
                         "anio": "2026",
                         "semestre": "1",
-                        "curso": str(self.curso_a.pk),
+                        "curso": [
+                            str(self.curso_a.pk),
+                            str(self.curso_b.pk),
+                        ],
                     },
                 )
 
@@ -554,16 +572,19 @@ class VistaPreviaReportesTests(TestCase):
                 contenido = b"".join(respuesta.streaming_content)
                 libro = load_workbook(BytesIO(contenido), read_only=True)
                 hoja = libro["Resumen semestral"]
-                self.assertEqual(hoja["A4"].value, "I°A")
-                self.assertEqual(hoja["C4"].value, 1)
-                self.assertEqual(hoja["D4"].value, 1)
-                self.assertEqual(hoja["E4"].value, 1)
-                self.assertEqual(hoja["E4"].number_format, "0.0%")
-                self.assertEqual(hoja["F4"].value, "Óptimo")
+                self.assertEqual(hoja["A3"].value, "Cursos incluidos: Todos (2) — I°: A, B")
+                self.assertEqual(hoja["A4"].value, "Curso")
+                self.assertEqual(hoja["A5"].value, "I°A")
+                self.assertEqual(hoja["C5"].value, 1)
+                self.assertEqual(hoja["D5"].value, 1)
+                self.assertEqual(hoja["E5"].value, 1)
+                self.assertEqual(hoja["E5"].number_format, "0.0%")
+                self.assertEqual(hoja["F5"].value, "Óptimo")
 
                 reporte = ReporteGenerado.objects.get()
                 self.assertEqual(reporte.tipo, "semestral")
                 self.assertEqual(reporte.estado, "completado")
+                self.assertTrue(reporte.filtros["todos_los_cursos"])
         finally:
             shutil.rmtree(media_root, ignore_errors=True)
 
