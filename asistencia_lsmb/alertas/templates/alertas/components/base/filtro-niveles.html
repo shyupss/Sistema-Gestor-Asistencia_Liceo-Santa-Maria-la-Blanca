@@ -1,0 +1,57 @@
+{% comment %}
+    Filtro por nivel del listado: una pastilla por nivel que emite alerta (el más grave primero), con selección múltiple.
+    Sin ninguna activa se muestran todos los niveles.
+    Estado y métodos: componente filtroNiveles (static/alertas/js/filtro-niveles.js). Al marcar o desmarcar una pastilla
+    se envía #filtro-form con un campo `nivel` por cada nivel activo (los inputs ocultos de abajo); curso, rango, orden y
+    por página conservan la selección y `page` se reinicia.
+    Parámetros: niveles_filtros (id, nombre, color, cuenta, activo, clases) y niveles_activos (ids, solo enteros).
+
+    Una sola línea: el servidor pinta todas las pastillas y el componente oculta las que no caben (el contenedor recorta
+    lo que sobra mientras tanto); las ocultas quedan tras el botón "+N", que se resalta si oculta alguna pastilla activa.
+    El padding y el margen negativo dejan espacio al anillo de foco, la sombra y el escalado de las pastillas, que el
+    overflow-hidden recortaría. En desktop ocupa el ancho libre junto al botón de configuración.
+    Si la distribución falla, el componente quita flex-nowrap y overflow-hidden y deja las pastillas con salto de línea.
+    "Limpiar" de acá solo se ve en desktop; en mobile se limpia desde el menú del "+N".
+    El "+N" abre menu-niveles.html: todos los niveles con casilla (burbuja en desktop, hoja inferior en mobile).
+    Sin niveles que emitan alerta no se pinta nada (ni el grupo vacío, que un lector de pantalla anunciaría); el botón de
+    configuración de header-tabla.html queda a la derecha con su propio lg:ml-auto.
+{% endcomment %}
+{% if niveles_filtros %}
+<div x-data="filtroNiveles([{{ niveles_activos|join:',' }}])" role="group" aria-label="Filtrar por nivel"
+    class="-m-1 flex min-w-0 flex-nowrap items-center gap-x-1.5 overflow-hidden p-1 lg:flex-1"
+>
+    <template x-for="id in seleccion" :key="id">
+        <input type="hidden" name="nivel" :value="id" form="filtro-form">
+    </template>
+
+    {% for nivel in niveles_filtros %}
+        {% include 'alertas/components/base/pastilla-filtro.html' with nivel=nivel %}
+    {% endfor %}
+
+    {# Botón "+N": texto, insignia, aspecto y nombre accesible los pone distribuir() (filtro-niveles.js) #}
+    <button type="button" data-mas title="Más niveles" aria-label="Mostrar más niveles"
+        @click="abrirMenu($el)" aria-haspopup="dialog" aria-expanded="false" :aria-expanded="menu.abierto"
+        style="display: none;"
+        class="inline-flex shrink-0 items-center gap-1.5 rounded-full border-[1.5px] px-2 py-1 text-sm font-medium transition-colors
+        bg-gris-ultraclaro text-gris-texto border-transparent hover:bg-gris-claro
+        focus:outline-none focus-visible:ring-2 focus-visible:ring-azul"
+    >
+        <span data-mas-n class="flex h-5 items-center">+0</span>
+        <span data-mas-activas style="display: none;"
+            class="flex h-5 min-w-5 items-center justify-center gap-0.5 rounded-full bg-azul px-1 text-xs font-semibold text-blanco"
+        >
+            <i data-lucide="check" class="h-3 w-3 stroke-[3]"></i>
+            <span data-mas-activas-n>0</span>
+        </span>
+    </button>
+
+    <button type="button" data-limpiar x-cloak x-show="seleccion.length" @click="limpiar()" aria-label="Limpiar el filtro de nivel"
+        class="hidden shrink-0 items-center rounded-full px-2 py-1 text-sm font-medium text-azul transition-colors hover:bg-azul-claro
+        focus:outline-none focus-visible:ring-2 focus-visible:ring-azul lg:inline-flex"
+    >
+        Limpiar
+    </button>
+
+    {% include 'alertas/components/base/menu-niveles.html' %}
+</div>
+{% endif %}

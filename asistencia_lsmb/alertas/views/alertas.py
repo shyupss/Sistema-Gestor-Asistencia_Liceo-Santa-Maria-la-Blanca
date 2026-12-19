@@ -5,7 +5,8 @@ Contrato de parámetros GET (para el backend)
 Todos son opcionales. Un valor ausente o inválido se reemplaza por el valor
 por defecto (sin error).
 
-    nivel     "critico" | "atencion"            por defecto: "" (todos los niveles)
+    nivel     id de un nivel de filtro, repetible  por defecto: ninguno (todos los niveles)
+              (?nivel=1&nivel=3). Se ignora lo que no es un entero o no es un nivel de filtro.
     curso     "todos" | "<n><grupo>" (ej. "4b")  por defecto: "todos"
               TODO: con datos reales debería ser el id del Curso.
     rango     "30d" | "7d" | "mes" | "semana"    por defecto: "30d"
@@ -18,7 +19,8 @@ por defecto (sin error).
     page      entero >= 1                        por defecto: 1 (fuera de rango -> última página)
 
 Al aplicar un filtro, `page` se descarta: el form es GET y `page` no es campo
-del form; los chips de nivel lo quitan con `{% querystring page=None %}`.
+del form. Las pastillas de nivel (filtro-niveles.html) envían ese mismo form con un
+campo `nivel` por cada nivel activo.
 """
 import json
 from datetime import timedelta
@@ -38,29 +40,48 @@ from alertas.services.alertas_service import (
     SinPermiso,
     marcar_revisada,
 )
+from alertas.services.colores_nivel import clases_pastilla
 from alertas.services.identidad import funcionario_actual
 
 
 OPCIONES_POR_PAGINA = [9, 18, 27]
 
 # --------------------------------------------------------------------
-# BLOQUE DE PRUEBAS
+# BLOQUE DE PRUEBAS (gracias claude)
 # TODO: Cambiar por datos reales (eliminar todo este bloque de prueba)
 # --------------------------------------------------------------------
-CRITICO = {"slug": "critico", "nombre": "Crítico", "color": "rojo"}
-ATENCION = {"slug": "atencion", "nombre": "Atención", "color": "amarillo"}
+# Niveles de filtro de prueba, de más a menos grave (umbral ascendente). Un nivel de filtro es un Estado con
+# "emite alerta" activo: id = Estado.id; nombre (máx. 20 caracteres) y color (familia de la paleta) son editables en
+# la configuración. Son 6, con uno de nombre largo, para probar cómo se reparten las pastillas.
 
-# (alumno_id, nombre, rut, nivel_romano, grupo, nivel, nivel_anterior, porcentaje, umbral)
+# NOTA BINGUS: para probar la página de alertas en el caso de que se añadan más niveles, descomentar los niveles extra
+# y los alumnos de prueba comentados (y comentar los alumnos con las mismas IDs de los comentados).
+NIVELES_FILTROS_PRUEBA = [
+    {"id": 1, "nombre": "Crítico", "color": "rojo"},
+    {"id": 2, "nombre": "Atención", "color": "amarillo"},
+    # {"id": 3, "nombre": "Observación", "color": "violeta"},
+    # {"id": 4, "nombre": "Seguimiento especial", "color": "turquesa"},
+    # {"id": 5, "nombre": "Riesgo", "color": "naranja"},
+    # {"id": 6, "nombre": "Preventivo", "color": "rosa"},
+]
+_NIVEL_POR_ID = {nivel["id"]: nivel for nivel in NIVELES_FILTROS_PRUEBA}
+
+# (alumno_id, nombre, rut, nivel_romano, grupo, id_del_nivel, nivel_anterior, porcentaje, umbral)
 _ALUMNOS_PRUEBA = [
-    (1, "Eduardo Montecinos Gática", "12.345.678-9", "IV", "B", CRITICO, "Atención", 72, 75),
-    (2, "Matías Soto Lomboy", "12.345.678-9", "IV", "A", CRITICO, "Atención", 68, 75),
-    (3, "Diego Soto Vergara", "12.345.678-9", "III", "A", ATENCION, "Adecuado", 81, 85),
-    (4, "Valentina Pérez Muñoz", "12.345.678-9", "II", "B", ATENCION, "Adecuado", 79, 85),
-    (5, "Martina González Rojas", "12.345.678-9", "I", "C", CRITICO, "Atención", 71, 75),
-    (6, "Tomás Muñoz Araya", "12.345.678-9", "II", "A", ATENCION, "Adecuado", 83, 85),
-    (7, "Sofía Morales Díaz", "12.345.678-9", "III", "B", ATENCION, "Adecuado", 80, 85),
-    (8, "Benjamín Torres Silva", "12.345.678-9", "I", "B", CRITICO, "Atención", 70, 75),
-    (9, "Camila Rojas Vera", "12.345.678-9", "IV", "B", ATENCION, "Adecuado", 82, 85),
+    (1, "Eduardo Montecinos Gática", "12.345.678-9", "IV", "B", 1, "Atención", 72, 75),
+    (2, "Matías Soto Lomboy", "12.345.678-9", "IV", "A", 1, "Atención", 68, 75),
+    (3, "Diego Soto Vergara", "12.345.678-9", "III", "A", 2, "Adecuado", 81, 85),
+    (4, "Valentina Pérez Muñoz", "12.345.678-9", "II", "B", 2, "Adecuado", 86, 88),
+    (5, "Martina González Rojas", "12.345.678-9", "I", "C", 1, "Adecuado", 89, 90),
+    (6, "Tomás Muñoz Araya", "12.345.678-9", "II", "A", 1, "Adecuado", 91, 92),
+    (7, "Sofía Morales Díaz", "12.345.678-9", "III", "B", 1, "Adecuado", 94, 95),
+    (8, "Benjamín Torres Silva", "12.345.678-9", "I", "B", 2, "Adecuado", 83, 85),
+    (9, "Camila Rojas Vera", "12.345.678-9", "IV", "B", 2, "Adecuado", 87, 88),
+    # (4, "Valentina Pérez Muñoz", "12.345.678-9", "II", "B", 3, "Adecuado", 86, 88),
+    # (5, "Martina González Rojas", "12.345.678-9", "I", "C", 4, "Adecuado", 89, 90),
+    # (6, "Tomás Muñoz Araya", "12.345.678-9", "II", "A", 5, "Adecuado", 91, 92),
+    # (7, "Sofía Morales Díaz", "12.345.678-9", "III", "B", 6, "Adecuado", 94, 95),
+    # (9, "Camila Rojas Vera", "12.345.678-9", "IV", "B", 3, "Adecuado", 87, 88),
 ]
 _CANTIDAD_ALERTAS_PRUEBA = 72  # 8 páginas con 9 por página: suficiente para ver la elisión
 _DIAS_PRUEBA = 45              # las fechas se reparten entre hoy y hoy - 44 días
@@ -73,14 +94,14 @@ def _alertas_prueba(hoy):
     servidor corre varios días."""
     alertas = []
     for i in range(_CANTIDAD_ALERTAS_PRUEBA):
-        alumno_id, nombre, rut, nivel_romano, grupo, nivel, anterior, porcentaje, umbral = (
+        alumno_id, nombre, rut, nivel_romano, grupo, nivel_id, anterior, porcentaje, umbral = (
             _ALUMNOS_PRUEBA[i % len(_ALUMNOS_PRUEBA)]
         )
         alertas.append({
             "id": i + 1,
             "alumno": {"id": alumno_id, "nombre": nombre, "rut": rut},
             "curso": {"nivel_romano": nivel_romano, "grupo": grupo},
-            "nivel": nivel,
+            "nivel": _NIVEL_POR_ID[nivel_id],
             "nivel_anterior": anterior,
             "mensaje": f"La asistencia de {nombre.split()[0]} es {porcentaje}%, por debajo del {umbral}%.",
             "fecha": hoy - timedelta(days=i * _DIAS_PRUEBA // _CANTIDAD_ALERTAS_PRUEBA),
@@ -89,9 +110,8 @@ def _alertas_prueba(hoy):
 
 # --------------------------------------------------------------------
 
-# TODO: Con datos reales, los niveles vienen del backend (configuración de alertas)
-NIVELES_FILTROS_PRUEBA = [CRITICO, ATENCION]
-NIVELES_VALIDOS = {nivel["slug"] for nivel in NIVELES_FILTROS_PRUEBA}
+# TODO(backend): con datos reales, los niveles de filtro son los Estado con es_no_ideal, ordenados por umbral_minimo
+# ascendente (ver NIVELES_FILTROS_PRUEBA).
 
 # Opciones de los selectores: pares (valor que viaja en la URL, etiqueta visible).
 # La primera opción de cada lista es el valor por defecto.
@@ -130,6 +150,23 @@ def _por_pagina(request):
     return valor if valor in OPCIONES_POR_PAGINA else OPCIONES_POR_PAGINA[0]
 
 
+def _niveles_elegidos(request):
+    """Ids de los niveles activos: los valores de `?nivel=` (repetible), sin repetidos.
+
+    Se ignora lo que no es un entero o no es un nivel de filtro (por ejemplo, un nivel que ya no emite alerta).
+    Sin ninguno activo se muestran todos los niveles.
+    """
+    ids = set()
+    for valor in request.GET.getlist("nivel"):
+        try:
+            nivel_id = int(valor)
+        except ValueError:
+            continue
+        if nivel_id in _NIVEL_POR_ID:
+            ids.add(nivel_id)
+    return ids
+
+
 def _slug_curso(curso):
     """{"nivel_romano": "IV", "grupo": "B"} -> "4b" (mismo formato que OPCIONES_CURSO)."""
     return f"{_ROMANOS[curso['nivel_romano']]}{curso['grupo'].lower()}"
@@ -145,9 +182,9 @@ def _fecha_desde(rango, hoy):
     return hoy - timedelta(days=30)  # "30d"
 
 
-def _filtrar_alertas(alertas, hoy, curso, rango, orden, nivel=""):
-    """Filtra y ordena la lista de alertas. `nivel` vacío no filtra por nivel
-    (se usa así para calcular las cuentas de los chips).
+def _filtrar_alertas(alertas, hoy, curso, rango, orden, niveles=frozenset()):
+    """Filtra y ordena la lista de alertas. `niveles` es un conjunto de ids de nivel; vacío no filtra por nivel
+    (se usa así para calcular las cuentas de las pastillas).
 
     TODO: En producción esto será un filter()/order_by() sobre el queryset en
     el backend, con los mismos parámetros (ver contrato GET al inicio del archivo).
@@ -157,24 +194,32 @@ def _filtrar_alertas(alertas, hoy, curso, rango, orden, nivel=""):
         a for a in alertas
         if a["fecha"] >= desde
         and (curso == "todos" or _slug_curso(a["curso"]) == curso)
-        and (not nivel or a["nivel"]["slug"] == nivel)
+        and (not niveles or a["nivel"]["id"] in niveles)
     ]
     return sorted(filtradas, key=lambda a: (a["fecha"], a["id"]), reverse=(orden == "recientes"))
 
 
-def _niveles_con_cuenta(alertas_sin_filtro_nivel):
-    """Agrega `cuenta` a cada nivel de filtro. Se cuenta sobre las alertas
-    filtradas por curso y rango, pero NO por nivel: así, con "Crítico" activo,
-    el chip "Atención" sigue mostrando su cuenta y sirve para cambiar de nivel.
+def _niveles_con_cuenta(alertas_sin_filtro_nivel, activos):
+    """Arma los niveles de filtro para las pastillas: agrega `cuenta`, `activo` y `clases` (de Tailwind) a cada uno.
+    Se cuenta sobre las alertas filtradas por curso y rango, pero NO por nivel: así, con "Crítico" activo,
+    la pastilla "Atención" sigue mostrando su cuenta y sirve para sumar o cambiar de nivel.
 
     TODO: En producción las cuentas deberían venir del backend (p. ej. un
     values("nivel").annotate(Count("id")) sobre el queryset sin filtro de nivel).
     """
     cuentas = {}
     for alerta in alertas_sin_filtro_nivel:
-        slug = alerta["nivel"]["slug"]
-        cuentas[slug] = cuentas.get(slug, 0) + 1
-    return [{**nivel, "cuenta": cuentas.get(nivel["slug"], 0)} for nivel in NIVELES_FILTROS_PRUEBA]
+        nivel_id = alerta["nivel"]["id"]
+        cuentas[nivel_id] = cuentas.get(nivel_id, 0) + 1
+    return [
+        {
+            **nivel,
+            "cuenta": cuentas.get(nivel["id"], 0),
+            "activo": nivel["id"] in activos,
+            "clases": clases_pastilla(nivel["color"]),
+        }
+        for nivel in NIVELES_FILTROS_PRUEBA
+    ]
 
 
 def _paginas_visibles(paginator, page_obj):
@@ -187,9 +232,7 @@ def _paginas_visibles(paginator, page_obj):
 def pagina_alertas(request):
     fecha_hoy = timezone.localdate()
 
-    nivel_actual = request.GET.get("nivel", "")
-    if nivel_actual not in NIVELES_VALIDOS:
-        nivel_actual = ""
+    niveles_activos = _niveles_elegidos(request)
     curso_actual = _seleccion(request, "curso", OPCIONES_CURSO)
     rango_actual = _seleccion(request, "rango", OPCIONES_RANGO)
     orden_actual = _seleccion(request, "orden", OPCIONES_ORDEN)
@@ -197,7 +240,7 @@ def pagina_alertas(request):
     # TODO: En producción esto será el queryset de alertas del backend
     alertas_prueba = _alertas_prueba(fecha_hoy)
     filtros = {"curso": curso_actual, "rango": rango_actual, "orden": orden_actual}
-    alertas = _filtrar_alertas(alertas_prueba, fecha_hoy, nivel=nivel_actual, **filtros)
+    alertas = _filtrar_alertas(alertas_prueba, fecha_hoy, niveles=niveles_activos, **filtros)
     # Base para las cuentas de los chips: mismos filtros, sin el de nivel
     alertas_sin_nivel = _filtrar_alertas(alertas_prueba, fecha_hoy, **filtros)
 
@@ -212,11 +255,9 @@ def pagina_alertas(request):
         "paginas": _paginas_visibles(paginator, page_obj),
         "per_page": per_page,
         "opciones_por_pagina": OPCIONES_POR_PAGINA,
-        "niveles_filtros": _niveles_con_cuenta(alertas_sin_nivel),
-        # TODO: Manejar que se muestren una cierta cantidad de filtros; la cantidad
-        # de niveles ocultos depende del backend (configuración de niveles).
-        "niveles_extras": 0,
-        "nivel_actual": nivel_actual,
+        "niveles_filtros": _niveles_con_cuenta(alertas_sin_nivel, niveles_activos),
+        # Ids de los niveles activos, en orden de gravedad (sin ninguno: todos los niveles)
+        "niveles_activos": [n["id"] for n in NIVELES_FILTROS_PRUEBA if n["id"] in niveles_activos],
         # Selectores
         "opciones_curso": OPCIONES_CURSO,
         "opciones_rango": OPCIONES_RANGO,

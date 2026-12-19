@@ -1,4 +1,4 @@
-{% load static %}
+{% load static campana_alertas %}
 <header class="bg-azul-oscuro text-blanco px-4 py-3 flex items-center justify-between shadow-md min-h-[15vh]">
     <!-- Lado izquierdo -->
     <a href="{% url 'home' %}" class="block no-underline text-inherit">
@@ -25,16 +25,8 @@
 
     <!-- Lado derecho -->
     <div class="flex items-center space-x-4 md:space-x-6">
-        <!-- Notificaciones -->
-        <button type="button" class="group relative p-1.5 text-blanco rounded-md hover:text-azul-claro hover:bg-azul/60 transition-colors
-        transition-transform duration-200 ease-out hover:scale-105 origin-center active:scale-95" 
-        aria-label="Notificaciones">
-            <i data-lucide="bell" class="w-6 h-6 md:w-7 md:h-7"></i>
-            <!-- Badge cantidad alertas -->
-            <span class="absolute top-0 right-0 bg-rojo text-blanco text-[10px] font-bold w-4 h-4 rounded-full flex items-center justify-center transition-colors">
-                3 <!-- TODO: PENDIENTE HACER QUE CUENTE LA CANTIDAD DE ALERTAS -->
-            </span>
-        </button>
+        <!-- Campana de notificaciones de alertas recientes -->
+        {% campana_alertas %}
         <!-- Componente usuario -->
         <div class="group flex items-center space-x-3 bg-azul-oscuro border border-azul rounded-xl px-3 py-1.5 cursor-pointer hover:border-azul-suave transition-colors">
             <!-- Avatar -->

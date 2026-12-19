@@ -2,18 +2,19 @@
     Niveles de umbral en mobile: una tarjeta por nivel (la lista crece con el scroll de la página, sin scroll interno).
     En desktop se usa tabla-niveles.html.
     Estado y métodos: componente configAlertas (static/alertas/js/configuracion.js).
-    Las tarjetas se reordenan con pulsación larga (SortableJS, iniciarOrden): la pista va arriba de la lista.
+    Las tarjetas se reordenan con pulsación larga (SortableJS, iniciarOrden) o con los botones Subir / Bajar del pie de
+    cada una (moverConBoton, alternativa sin arrastre: WCAG 2.5.7). La pista va arriba de la lista.
 {% endcomment %}
 <div class="lg:hidden">
     <!-- Pista para reordenar -->
     <p class="mb-3 flex items-start gap-2 rounded-lg bg-azul-claro px-3 py-2 text-xs text-azul-oscuro">
         <i data-lucide="grip-vertical" class="mt-0.5 h-4 w-4 shrink-0 text-azul"></i>
-        <span>Mantén presionada una tarjeta para reordenarla. Los porcentajes se quedan en su posición.</span>
+        <span>Mantén presionada una tarjeta para reordenarla o usa sus botones Subir y Bajar. Los porcentajes se quedan en su posición.</span>
     </p>
 
     <ul role="list" class="space-y-3" aria-label="Niveles de alerta" x-init="iniciarOrden($el, 'mobile')">
         <template x-for="(nivel, i) in estado.niveles" :key="nivel.id">
-            <li class="nivel-tarjeta rounded-lg border border-gris-claro bg-blanco-tarjeta p-3 shadow-sm" data-nivel>
+            <li class="nivel-tarjeta rounded-lg border border-gris-claro bg-blanco-tarjeta p-3 shadow-sm" data-nivel :data-id="nivel.id">
 
                 <!-- Encabezado: color, nombre, rango resumido y eliminar -->
                 <div class="flex items-center gap-2">
@@ -88,6 +89,29 @@
                 <div class="mt-3">
                     <p class="mb-1.5 text-xs text-gris-texto">Notificar a</p>
                     {% include 'alertas/components/configuracion/chips-notificar.html' %}
+                </div>
+
+                <!-- Reordenar sin arrastrar. scroll-mb-52: al mover, el foco no queda bajo el navbar inferior ni la barra de cambios -->
+                <div class="mt-3 flex items-center justify-between gap-3 border-t border-gris-claro pt-3">
+                    <span class="text-xs text-gris-texto" x-text="'Posición ' + (i + 1) + ' de ' + estado.niveles.length"></span>
+                    <div class="flex gap-2.5">
+                        <button type="button" data-mover="subir" @click="moverConBoton(i, -1)" :disabled="i === 0"
+                            :aria-label="'Subir el nivel ' + nivel.nombre"
+                            class="inline-flex h-9 scroll-mb-52 items-center gap-1.5 rounded-lg border border-azul bg-blanco px-3 text-sm font-medium text-azul transition-colors
+                            hover:bg-azul-claro focus:outline-none focus-visible:ring-2 focus-visible:ring-azul
+                            disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-blanco"
+                        >
+                            <i data-lucide="arrow-up" class="h-4 w-4"></i>
+                        </button>
+                        <button type="button" data-mover="bajar" @click="moverConBoton(i, 1)" :disabled="i === estado.niveles.length - 1"
+                            :aria-label="'Bajar el nivel ' + nivel.nombre"
+                            class="inline-flex h-9 scroll-mb-52 items-center gap-1.5 rounded-lg border border-azul bg-blanco px-3 text-sm font-medium text-azul transition-colors
+                            hover:bg-azul-claro focus:outline-none focus-visible:ring-2 focus-visible:ring-azul
+                            disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-blanco"
+                        >
+                            <i data-lucide="arrow-down" class="h-4 w-4"></i>
+                        </button>
+                    </div>
                 </div>
             </li>
         </template>

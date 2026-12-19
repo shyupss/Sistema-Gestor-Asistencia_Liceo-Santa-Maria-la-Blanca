@@ -1,0 +1,101 @@
+{% comment %}
+    Menú del "+N" del filtro por nivel: todos los niveles (visibles u ocultos) con una casilla, el conteo de alertas de
+    cada uno y, al pie, cuántos hay marcados, "Limpiar" y "Aplicar". Va dentro de filtro-niveles.html (usa su estado).
+    Desktop: burbuja de diálogo junto al "+N", con una flecha que le apunta (debajo, o encima si abajo no cabe).
+    Mobile: hoja inferior con fondo oscuro. Misma estructura y capas que el menú de configuración
+    (components/configuracion/menus.html): barra de cambios z-40, navbar inferior z-50, fondo z-[60], menú z-[70].
+    Las casillas editan un borrador: no recargan la página hasta "Aplicar" (una sola recarga). La X, Esc y tocar fuera
+    cierran sin aplicar. "Limpiar" desmarca todas las casillas (también hay que aplicar).
+    Estado y métodos: componente filtroNiveles (static/alertas/js/filtro-niveles.js), sección "Menú del +N".
+    Es `position: fixed` en ambos tamaños; reubicarMenu() escribe left, top o bottom, max-height y --menu-flecha
+    directo en este elemento (desktop). El overflow-hidden del contenedor no lo recorta.
+    Las filas llevan data-menu-nivel y no data-nivel-id: ese atributo es de las pastillas (las mide distribuir()).
+    Pantallas anchas sin burbuja (tablet): la hoja se centra con un ancho máximo (max-w-lg), para que el conteo no
+    quede a 700 px del nombre. Con el texto agrandado los nombres largos pasan a dos líneas y el pie baja los botones
+    a otra línea (y, si ni así caben, el "Aplicar" debajo de "Limpiar") en vez de recortar el texto.
+{% endcomment %}
+
+<!-- Fondo: en mobile oscurece la página; en desktop es transparente y solo captura el clic para cerrar -->
+<div x-show="menu.abierto" x-cloak @click="cerrarMenu()" aria-hidden="true"
+    x-transition:enter="transition-opacity duration-200 motion-reduce:duration-0"
+    x-transition:enter-start="opacity-0"
+    x-transition:enter-end="opacity-100"
+    x-transition:leave="transition-opacity duration-150 motion-reduce:duration-0"
+    x-transition:leave-start="opacity-100"
+    x-transition:leave-end="opacity-0"
+    class="fixed inset-0 z-[60] bg-black/40 lg:bg-transparent"
+></div>
+
+<div x-ref="panelMenu" x-show="menu.abierto" x-cloak role="dialog" aria-modal="true" aria-labelledby="menu-niveles-titulo" tabindex="-1"
+    @keydown.escape.window="cerrarMenu()"
+    @keydown.tab="atraparFoco($event)"
+    @resize.window="reubicarMenu()"
+    @scroll.window.capture.passive="reubicarMenu(true)"
+    x-transition:enter="transition duration-200 ease-out motion-reduce:duration-0"
+    x-transition:enter-start="translate-y-full opacity-0 lg:translate-y-0 lg:scale-95"
+    x-transition:enter-end="translate-y-0 opacity-100 lg:scale-100"
+    x-transition:leave="transition duration-150 ease-in motion-reduce:duration-0"
+    x-transition:leave-start="translate-y-0 opacity-100 lg:scale-100"
+    x-transition:leave-end="translate-y-full opacity-0 lg:translate-y-0 lg:scale-95"
+    class="fixed inset-x-0 bottom-0 z-[70] mx-auto flex max-h-[85vh] max-w-lg flex-col rounded-t-2xl bg-blanco shadow-2xl focus:outline-none
+    lg:inset-x-auto lg:bottom-auto lg:max-h-none lg:w-[22rem] lg:rounded-xl lg:border lg:border-gris-claro lg:shadow-xl"
+>
+    <!-- Flecha de la burbuja hacia el "+N" (solo desktop): arriba del panel si éste queda debajo del botón, abajo del
+         panel si queda encima. Su posición horizontal es --menu-flecha. -->
+    <span class="pointer-events-none absolute hidden h-3 w-3 -translate-x-1/2 rotate-45 border-gris-claro bg-blanco lg:block"
+        :class="menu.lado === 'arriba' ? '-bottom-1.5 border-b border-r' : '-top-1.5 border-l border-t'"
+        style="left: var(--menu-flecha, 3rem)" aria-hidden="true"></span>
+
+    <!-- Asa de la hoja (solo mobile; decorativa) -->
+    <div class="flex justify-center pt-2.5 lg:hidden" aria-hidden="true">
+        <span class="h-1 w-10 rounded-full bg-gris-iconos/60"></span>
+    </div>
+
+    <!-- Cabecera -->
+    <div class="flex items-start justify-between gap-3 px-5 pb-3 pt-3 lg:pt-4">
+        <h2 id="menu-niveles-titulo" class="text-base font-semibold text-negro-texto">Filtrar por nivel</h2>
+        <button type="button" @click="cerrarMenu()" aria-label="Cerrar"
+            class="-mr-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-gris-texto transition-colors
+            hover:bg-gris-ultraclaro hover:text-negro-texto focus:outline-none focus-visible:ring-2 focus-visible:ring-azul"
+        >
+            <i data-lucide="x" class="h-5 w-5"></i>
+        </button>
+    </div>
+
+    <!-- Niveles: todos, de más a menos grave -->
+    <div data-cuerpo-menu class="min-h-0 flex-1 overflow-y-auto border-t border-gris-claro px-5 py-3">
+        <ul role="list" class="space-y-0.5">
+            {% for nivel in niveles_filtros %}
+                <li>
+                    <label class="flex cursor-pointer items-center gap-2.5 rounded-md px-1.5 py-2 text-sm text-negro-texto transition-colors hover:bg-gris-ultraclaro lg:py-1.5">
+                        <input type="checkbox" data-menu-nivel="{{ nivel.id }}"
+                            :checked="borrador.includes({{ nivel.id }})" @change="alternarBorrador({{ nivel.id }})"
+                            class="h-4 w-4 shrink-0 cursor-pointer rounded accent-azul focus:outline-none focus-visible:ring-2 focus-visible:ring-azul">
+                        <span class="h-2.5 w-2.5 shrink-0 rounded-full {{ nivel.clases.punto }}" aria-hidden="true"></span>
+                        <span class="min-w-0 break-words">{{ nivel.nombre }}</span>
+                        <span class="ml-auto shrink-0 pl-3 text-xs tabular-nums text-gris-texto">{{ nivel.cuenta|default:0 }}<span class="sr-only"> alerta{{ nivel.cuenta|pluralize }}</span></span>
+                    </label>
+                </li>
+            {% endfor %}
+        </ul>
+    </div>
+
+    <!-- Pie: cuántos hay marcados, Limpiar y Aplicar -->
+    <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-gris-claro px-5 py-3">
+        <p class="text-xs text-gris-texto" aria-live="polite" x-text="textoSeleccionados"></p>
+        <div class="ml-auto flex flex-wrap items-center justify-end gap-2">
+            <button type="button" data-menu-limpiar @click="limpiarBorrador()" :disabled="!borrador.length"
+                class="rounded-lg px-3 py-1.5 text-sm font-medium text-azul transition-colors hover:bg-azul-claro
+                focus:outline-none focus-visible:ring-2 focus-visible:ring-azul disabled:cursor-default disabled:text-gris-iconos disabled:hover:bg-transparent"
+            >
+                Limpiar
+            </button>
+            <button type="button" data-menu-aplicar @click="aplicarMenu()"
+                class="rounded-lg bg-azul px-4 py-1.5 text-sm font-semibold text-blanco transition-colors
+                hover:bg-azul-oscuro focus:outline-none focus:ring-2 focus:ring-azul/40"
+            >
+                Aplicar
+            </button>
+        </div>
+    </div>
+</div>

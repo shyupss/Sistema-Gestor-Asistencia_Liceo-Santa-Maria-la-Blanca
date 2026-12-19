@@ -1,8 +1,11 @@
 {% extends 'base.html' %}
+{% load static %}
 
 {% block title %}{{page_title}}{% endblock %}
 
 {% block content %}
+
+<script src="{% static 'alertas/js/filtro-niveles.js' %}"></script>
 
 <!-- Contenedor principal del contenido -->
 <div class="mx-auto max-w-[98%] lg:max-w-[90%] px-4 py-5 sm:px-6 sm:py-8">
