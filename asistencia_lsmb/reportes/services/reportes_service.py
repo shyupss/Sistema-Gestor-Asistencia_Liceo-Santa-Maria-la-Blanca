@@ -178,17 +178,22 @@ def obtener_datos_planilla_curso(curso, fecha_inicio, fecha_fin):
         .order_by("alumno__nombre")
     )
 
+    matriculas_por_alumno = {
+        matricula.alumno_id: matricula
+        for matricula in matriculas
+    }
     asistencias = (
         Asistencia_Alumnos.objects.filter(
             paso_lista__curso=curso,
             paso_lista__fecha__gte=fecha_inicio,
             paso_lista__fecha__lte=fecha_fin,
         )
-        .select_related(
-            "alumno",
-            "paso_lista",
-            "tipo_asistencia",
-            "justificacion__estado_solicitud",
+        .filter(alumno_id__in=matriculas_por_alumno.keys())
+        .values_list(
+            "alumno_id",
+            "paso_lista__fecha",
+            "tipo_asistencia__cuenta_como_ausencia",
+            "justificacion__estado_solicitud__cubre_ausencia",
         )
     )
 
@@ -221,27 +226,20 @@ def obtener_datos_planilla_curso(curso, fecha_inicio, fecha_fin):
         }
         for matricula in matriculas
     }
-    matriculas_por_alumno = {
-        matricula.alumno_id: matricula
-        for matricula in matriculas
-    }
-    for asistencia in asistencias:
-        mes = asistencia.paso_lista.fecha.month
-        alumno_id = asistencia.alumno_id
+    for (
+        alumno_id,
+        clave_fecha,
+        cuenta_como_ausencia,
+        cubre_ausencia,
+    ) in asistencias:
+        mes = clave_fecha.month
         matricula = matriculas_por_alumno.get(alumno_id)
-        if matricula is None:
-            continue
-        clave_fecha = asistencia.paso_lista.fecha
         if clave_fecha < matricula.fecha_matricula or (
             matricula.fecha_termino and clave_fecha > matricula.fecha_termino
         ):
             continue
-        if asistencia.tipo_asistencia.cuenta_como_ausencia:
-            justificacion = asistencia.justificacion
-            if (
-                justificacion
-                and justificacion.estado_solicitud.cubre_ausencia
-            ):
+        if cuenta_como_ausencia:
+            if cubre_ausencia:
                 conteos[alumno_id][mes]["licencias"].add(clave_fecha)
         else:
             conteos[alumno_id][mes]["asistidos"].add(clave_fecha)

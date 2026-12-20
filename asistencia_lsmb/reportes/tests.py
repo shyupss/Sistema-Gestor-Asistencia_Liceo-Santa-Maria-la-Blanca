@@ -384,6 +384,49 @@ class VistaPreviaReportesTests(TestCase):
         finally:
             shutil.rmtree(media_root, ignore_errors=True)
 
+    def test_planilla_cuenta_ausencia_justificada_como_licencia(self):
+        funcionario = Paso_Lista.objects.get(curso=self.curso_a).funcionario
+        ausencia = Tipos_Asistencia.objects.create(
+            nombre="Ausente",
+            cuenta_como_ausencia=True,
+        )
+        estado_cubre = Estados_Solicitud.objects.create(
+            nombre="Aprobada",
+            cubre_ausencia=True,
+        )
+        justificacion = Justificaciones.objects.create(
+            alumno=Matricula.objects.get(curso=self.curso_a).alumno,
+            funcionario_resuelve=funcionario,
+            estado_solicitud=estado_cubre,
+            fecha_inicio=datetime.date(2026, 4, 2),
+            fecha_fin=datetime.date(2026, 4, 2),
+            resumen="Justificación de prueba",
+        )
+        paso = Paso_Lista.objects.create(
+            curso=self.curso_a,
+            funcionario=funcionario,
+            fecha=datetime.date(2026, 4, 2),
+        )
+        Asistencia_Alumnos.objects.create(
+            alumno=justificacion.alumno,
+            paso_lista=paso,
+            tipo_asistencia=ausencia,
+            justificacion=justificacion,
+        )
+
+        respuesta = self.client.get(
+            reverse("reportes"),
+            {
+                "reporte": "planilla",
+                "anio": "2026",
+                "semestre": "1",
+                "curso": str(self.curso_a.pk),
+            },
+        )
+
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(respuesta.context["filas"][0][-3:], [1, 1, "100.0%"])
+
     def test_planilla_calcula_asistencia_desde_fecha_de_matricula(self):
         alumno_nuevo = Alumno.objects.create(
             nombre="Nuevo estudiante",
