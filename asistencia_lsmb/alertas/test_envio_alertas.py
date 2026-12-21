@@ -18,7 +18,7 @@ from django.test import TestCase, override_settings
 from django.urls import NoReverseMatch
 from django.utils import timezone
 
-from alertas.models import Funcionario, Notificacion, NotificacionCurso, Rol
+from alertas.models import Alerta, Funcionario, Notificacion, NotificacionCurso, Rol
 from alertas.test_resumen_alertas import ResumenBase
 
 LOGGER = "alertas.services.envio_alertas"
@@ -195,6 +195,127 @@ class DisenoCorreoTests(EnvioBase):
         for estilo in estilos:
             with self.subTest(estilo=estilo[:60]):
                 self.assertIn("border-radius", estilo)
+
+
+class RevisadasEnElCorreoTests(EnvioBase):
+    """Una alerta revisada sigue vigente: el correo la informa, marcada, hasta que se cierre sola.
+
+    Ana ve 9 alumnos en 2 cursos: Beto y Carla en I°A (Beto, el más grave, va primero salvo
+    que esté revisado) y 7 en II°A.
+    """
+
+    FRASE_SIN_REVISADAS = "Tienes 9 alumnos con alertas sin revisar en 2 cursos."
+
+    def _revisar(self, alerta, por=None, cuando=None, nota=None):
+        Alerta.objects.filter(pk=alerta.pk).update(
+            revisada=True, funcionario_revisa=por, fecha_revision=cuando, nota=nota,
+        )
+
+    def _correo(self, funcionario=None):
+        return _envio().renderizar_correo(_resumen(funcionario or self.ana))
+
+    def _cuerpos(self, correo):
+        return (("texto", correo.texto), ("html", correo.html))
+
+    def test_sin_revisadas_la_frase_y_el_contenido_no_cambian(self):
+        for formato, cuerpo in self._cuerpos(self._correo()):
+            with self.subTest(formato=formato):
+                self.assertIn(self.FRASE_SIN_REVISADAS, cuerpo)
+                self.assertNotIn("Revisada", cuerpo)
+                self.assertNotIn("vigentes", cuerpo)
+
+    def test_con_algunas_revisadas_la_frase_las_cuenta(self):
+        self._revisar(self.beto)
+        self._revisar(self.carla)
+        for formato, cuerpo in self._cuerpos(self._correo()):
+            with self.subTest(formato=formato):
+                self.assertIn(
+                    "Tienes 9 alumnos con alertas vigentes en 2 cursos: 7 sin revisar y 2 ya revisadas.",
+                    cuerpo,
+                )
+
+    def test_con_una_sola_revisada_va_en_singular(self):
+        self._revisar(self.beto)
+        for formato, cuerpo in self._cuerpos(self._correo()):
+            with self.subTest(formato=formato):
+                self.assertIn(
+                    "Tienes 9 alumnos con alertas vigentes en 2 cursos: 8 sin revisar y 1 ya revisada.",
+                    cuerpo,
+                )
+
+    def test_con_todas_revisadas_lo_dice(self):
+        for alerta in Alerta.objects.all():
+            self._revisar(alerta)
+        correo = self._correo()
+        for formato, cuerpo in self._cuerpos(correo):
+            with self.subTest(formato=formato):
+                self.assertIn(
+                    "Tienes 9 alumnos con alertas vigentes en 2 cursos; todas ya fueron revisadas.",
+                    cuerpo,
+                )
+                self.assertNotIn("sin revisar", cuerpo)
+        self.assertEqual(correo.asunto, "Alertas de asistencia: 9 alumnos en 2 cursos")
+
+    def test_el_asunto_cuenta_tambien_las_revisadas(self):
+        self._revisar(self.beto)
+        self.assertEqual(self._correo().asunto, "Alertas de asistencia: 9 alumnos en 2 cursos")
+
+    def test_la_revisada_dice_quien_y_cuando_y_va_despues_de_las_sin_revisar(self):
+        revisor = self._funcionario(nombre="Rosa Revisora")
+        cuando = timezone.now()
+        self._revisar(self.beto, revisor, cuando)
+        esperado = f"Revisada por Rosa Revisora el {timezone.localdate(cuando):%d/%m/%Y}"
+        correo = self._correo()
+        for formato, cuerpo in self._cuerpos(correo):
+            with self.subTest(formato=formato):
+                self.assertEqual(cuerpo.count(esperado), 1)
+                # Beto es el más grave, pero revisado va después de Carla.
+                self.assertLess(cuerpo.index("Carla"), cuerpo.index("Beto"))
+        self.assertIn(f"alerta del {self._fecha()} · {esperado}", correo.texto)
+
+    def test_sin_datos_de_la_revision_igual_se_marca(self):
+        self._revisar(self.beto)
+        correo = self._correo()
+        for formato, cuerpo in self._cuerpos(correo):
+            with self.subTest(formato=formato):
+                self.assertEqual(cuerpo.count("Revisada"), 1)
+                self.assertNotIn("None", cuerpo)
+        self.assertIn(f"alerta del {self._fecha()} · Revisada\n", correo.texto)
+
+    def test_la_nota_de_la_revision_no_sale_en_el_correo(self):
+        revisor = self._funcionario(nombre="Rosa Revisora")
+        self._revisar(self.beto, revisor, timezone.now(), nota="Habló la familia: caso delicado")
+        for formato, cuerpo in self._cuerpos(self._correo()):
+            with self.subTest(formato=formato):
+                self.assertNotIn("caso delicado", cuerpo)
+                self.assertNotIn("Habló la familia", cuerpo)
+
+    def test_el_nombre_del_revisor_se_escapa_en_html_y_no_en_texto(self):
+        revisor = self._funcionario(nombre="<b>Rosa</b> & Cía")
+        self._revisar(self.beto, revisor, timezone.now())
+        correo = self._correo()
+        self.assertIn("Revisada por <b>Rosa</b> & Cía el", correo.texto)
+        self.assertIn("Revisada por &lt;b&gt;Rosa&lt;/b&gt; &amp; Cía el", correo.html)
+        self.assertNotIn("<b>Rosa", correo.html)
+
+    def test_quien_solo_tiene_alertas_revisadas_igual_recibe_el_correo(self):
+        solo_grave = self._funcionario(
+            self._rol("Rol grave", Rol.ALCANCE_TODOS, estados=[self.grave]), nombre="Solo Grave",
+        )
+        self._revisar(self.beto)
+        correo = self._correo(solo_grave)
+        self.assertEqual(correo.asunto, "Alertas de asistencia: 1 alumno en 1 curso")
+        self.assertIn("Tienes 1 alumno con alertas vigentes en 1 curso; todas ya fueron revisadas.", correo.texto)
+        resultado = _envio().enviar_resumenes([solo_grave])
+        self.assertEqual((resultado.enviados, resultado.sin_contenido), (1, 0))
+        self.assertEqual([m.to for m in mail.outbox], [[solo_grave.email]])
+
+    def test_una_alerta_cerrada_ya_no_va_aunque_haya_sido_revisada(self):
+        solo_grave = self._funcionario(self._rol("Rol grave", Rol.ALCANCE_TODOS, estados=[self.grave]))
+        Alerta.objects.filter(pk=self.beto.pk).update(
+            revisada=True, fecha_cierre=timezone.now(), motivo_cierre="recuperado",
+        )
+        self.assertIsNone(_resumen(solo_grave))
 
 
 class EnviarResumenTests(EnvioBase):

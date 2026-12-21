@@ -8,7 +8,7 @@ from alertas.models import Funcionario
 from alertas.queries.destinatario_queries import funcionarios_con_permiso
 from alertas.queries.periodo_queries import periodo_actual
 from alertas.services.alertas_service import PERMISO_REVISAR_ALERTAS
-from alertas.services.formato import formatear_porcentaje
+from alertas.services.formato import formatear_porcentaje, formatear_revision
 from alertas.services.resumen_alertas import construir_resumenes
 
 
@@ -54,7 +54,8 @@ def seleccionar_destinatarios(correo=None):
 class Command(BaseCommand):
     help = (
         "Muestra qué recibiría cada destinatario en el correo de alertas: cursos con "
-        "alertas sin revisar y sus alumnos. Solo lectura: no envía nada ni escribe en la BD."
+        "alertas vigentes (las revisadas van al final de cada curso, marcadas) y sus alumnos. "
+        "Solo lectura: no envía nada ni escribe en la BD."
     )
 
     def add_arguments(self, parser):
@@ -96,10 +97,13 @@ class Command(BaseCommand):
             alumnos = "alumno" if curso.total_alumnos == 1 else "alumnos"
             self.stdout.write(f"  {curso.nombre}, {curso.total_alumnos} {alumnos}")
             for alumno in curso.alumnos:
-                self.stdout.write(
+                linea = (
                     f"    - {alumno.nombre} · {alumno.estado} · "
                     f"{formatear_porcentaje(alumno.porcentaje)} · "
                     f"alerta del {alumno.fecha_alerta:%d/%m/%Y}"
                 )
+                if alumno.revisada:
+                    linea += f" · {formatear_revision(alumno.revisada_por, alumno.fecha_revision)}"
+                self.stdout.write(linea)
             if curso.restantes:
                 self.stdout.write(f"    ... y {curso.restantes} más")

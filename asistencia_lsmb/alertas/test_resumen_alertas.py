@@ -191,13 +191,61 @@ class ResumenFiltrosTests(ResumenBase):
         super().setUp()
         self.general = self._funcionario(self._rol("Rol general", recibe_todos=True))
 
-    def test_revisadas_no_aparecen_ni_marcan_el_curso(self):
+    def test_las_revisadas_siguen_entrando_y_marcan_el_curso(self):
         sin_revisar = self._caso(self.c1a)
-        self._caso(self.c1a, revisada=True)
-        self._caso(self.c1b, revisada=True)
+        revisada_a = self._caso(self.c1a, revisada=True)
+        revisada_b = self._caso(self.c1b, revisada=True)
         resumen = self._construir(self.general)
-        self.assertEqual(self._vista(resumen), [(self.c1a, [sin_revisar.pk])])
-        self.assertEqual(resumen.cursos[0].total_alumnos, 1)
+        self.assertEqual(
+            self._vista(resumen),
+            [(self.c1a, [sin_revisar.pk, revisada_a.pk]), (self.c1b, [revisada_b.pk])],
+        )
+        self.assertEqual([c.total_alumnos for c in resumen.cursos], [2, 1])
+        self.assertEqual(
+            (resumen.total_cursos, resumen.total_alumnos, resumen.total_sin_revisar), (2, 3, 1),
+        )
+
+    def test_en_cada_curso_van_primero_las_sin_revisar(self):
+        revisada_grave = self._caso(self.c1a, self.grave, 30, "Revisada", revisada=True)
+        sin_revisar = self._caso(self.c1a, self.leve, 70, "Pendiente")
+        # Premisa: alertas_vigentes pone primero la más grave, revisada o no...
+        base = [a.pk for _, alertas in alertas_por_curso(self.periodo) for a in alertas]
+        self.assertEqual(base, [revisada_grave.pk, sin_revisar.pk])
+        # ...pero el resumen lista antes la que falta por revisar.
+        self.assertEqual(
+            self._vista(self._construir(self.general)),
+            [(self.c1a, [sin_revisar.pk, revisada_grave.pk])],
+        )
+
+    def test_las_revisadas_no_ocupan_los_lugares_de_las_sin_revisar(self):
+        for indice in range(_resumen().ALUMNOS_POR_CURSO):
+            self._caso(self.c1a, self.grave, 10 + indice, f"Revisada {indice}", revisada=True)
+        pendiente = self._caso(self.c1a, self.leve, 74, "Pendiente")
+        [curso] = self._construir(self.general).cursos
+        self.assertEqual(curso.alumnos[0].alerta_id, pendiente.pk)
+        self.assertEqual((curso.total_alumnos, len(curso.alumnos), curso.restantes), (6, 5, 1))
+
+    def test_quien_y_cuando_se_reviso(self):
+        revisor = self._funcionario(nombre="Rosa Revisora")
+        # 02:00 UTC es el día anterior en Chile (UTC-3 o UTC-4).
+        utc = datetime.datetime(self.hoy.year, 3, 10, 2, 0, tzinfo=datetime.timezone.utc)
+        self._caso(
+            self.c1a, nombre="Con datos", revisada=True, funcionario_revisa=revisor,
+            fecha_revision=utc,
+        )
+        self._caso(self.c1a, nombre="Sin datos", revisada=True)
+        self._caso(self.c1a, nombre="Pendiente")
+        alumnos = {a.nombre: a for a in self._construir(self.general).cursos[0].alumnos}
+        self.assertEqual(
+            [(a.revisada, a.revisada_por, a.fecha_revision) for a in (
+                alumnos["Con datos"], alumnos["Sin datos"], alumnos["Pendiente"],
+            )],
+            [
+                (True, "Rosa Revisora", datetime.date(self.hoy.year, 3, 9)),
+                (True, "", None),
+                (False, "", None),
+            ],
+        )
 
     def test_cerradas_de_otro_periodo_o_sin_matricula_activa_no_aparecen(self):
         self._caso(self.c1a, fecha_cierre=timezone.now(), motivo_cierre="recuperado")
@@ -206,8 +254,14 @@ class ResumenFiltrosTests(ResumenBase):
         valida = self._caso(self.c2a)
         self.assertEqual(self._vista(self._construir(self.general)), [(self.c2a, [valida.pk])])
 
-    def test_solo_alertas_que_no_se_ven_da_none(self):
+    def test_solo_revisadas_igual_da_resumen_con_todas_marcadas(self):
         self._caso(self.c1a, revisada=True)
+        resumen = self._construir(self.general)
+        self.assertEqual((resumen.total_alumnos, resumen.total_sin_revisar), (1, 0))
+        self.assertTrue(resumen.cursos[0].alumnos[0].revisada)
+
+    def test_sin_alertas_vigentes_da_none(self):
+        self._caso(self.c1a, fecha_cierre=timezone.now(), motivo_cierre="recuperado", revisada=True)
         self.assertIsNone(self._construir(self.general))
 
     def test_sin_periodo_del_anio_de_hoy(self):
@@ -261,7 +315,7 @@ class ResumenContenidoTests(ResumenBase):
         resumen = self._construir(self.general)
         esperado = [
             (curso, [alerta.pk for alerta in alertas])
-            for curso, alertas in alertas_por_curso(self.periodo, solo_sin_revisar=True)
+            for curso, alertas in alertas_por_curso(self.periodo)
         ]
         self.assertEqual(self._vista(resumen), esperado)
         self.assertEqual([c.curso for c in resumen.cursos], [self.c1a, self.c1b, self.c2a])
@@ -362,9 +416,15 @@ class ConstruirResumenesTests(ResumenBase):
         construir = _resumen().construir_resumenes
         uno = lambda: _resumen().construir_resumen(self.general)  # noqa: E731
         pocas_todos, pocas_uno = self._consultas(construir), self._consultas(uno)
+        revisor = self._funcionario(nombre="Rosa Revisora")
         for indice in range(28):
+            # La mayoría revisadas, para que varias queden entre los 5 que lista cada curso
+            # (las sin revisar van primero) y se lea su revisor.
+            revisada = indice % 4 != 0
             self._caso(
                 (self.c1a, self.c1b, self.c2a)[indice % 3], (self.leve, self.grave)[indice % 2],
+                revisada=revisada, funcionario_revisa=revisor if revisada else None,
+                fecha_revision=timezone.now() if revisada else None,
             )
         muchas_todos, muchas_uno = self._consultas(construir), self._consultas(uno)
         self.assertEqual(Alerta.objects.count(), 30)

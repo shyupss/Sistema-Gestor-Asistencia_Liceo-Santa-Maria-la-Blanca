@@ -6,6 +6,7 @@ from io import StringIO
 from django.apps import apps
 from django.core.management import call_command
 from django.core.management.base import CommandError
+from django.utils import timezone
 
 from alertas.models import Alerta, Notificacion, Rol
 from alertas.test_resumen_alertas import UN_DIA, ResumenBase
@@ -57,6 +58,19 @@ class ComandoResumenAlertasTests(ResumenBase):
             "    ... y 2 más",
             "",
             "Destinatarios con contenido: 1. Sin contenido: 1.",
+        ])
+
+    def test_las_revisadas_van_al_final_del_curso_y_marcadas(self):
+        revisor = self._funcionario(nombre="Rosa Revisora")
+        Alerta.objects.filter(alumno__nombre="Beto").update(
+            revisada=True, funcionario_revisa=revisor, fecha_revision=timezone.now(),
+        )
+        fecha = self._fecha()
+        lineas = self._comando()
+        indice = lineas.index("  I°A, 2 alumnos")
+        self.assertEqual(lineas[indice + 1:indice + 3], [
+            f"    - Carla · Leve · sin datos · alerta del {fecha}",
+            f"    - Beto · Grave · 40,5 % · alerta del {fecha} · Revisada por Rosa Revisora el {fecha}",
         ])
 
     def test_email_filtra_sin_distinguir_mayusculas(self):

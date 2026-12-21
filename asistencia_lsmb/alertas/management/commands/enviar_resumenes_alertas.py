@@ -23,7 +23,7 @@ ETIQUETAS_RESULTADO = {ENVIADO: "Enviado", FALLIDO: "Falló", SIN_CORREO: "Sin c
 
 class Command(BaseCommand):
     help = (
-        "Envía a cada destinatario el correo con sus alertas sin revisar. Exige exactamente "
+        "Envía a cada destinatario el correo con sus alertas vigentes (revisadas o no). Exige exactamente "
         "un modo: --dry-run (muestra los correos sin enviar ni registrar), --to CORREO "
         "(todo a esa dirección, sin registrar) o --enviar (envío real con registro en "
         "Notificacion). Este comando envía siempre; el envío automático (tarea programada) "

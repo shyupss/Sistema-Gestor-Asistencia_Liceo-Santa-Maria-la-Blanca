@@ -10,7 +10,7 @@ Llegó a este buzón porque el sistema está en modo de prueba.
 Puedes revisarlas en: {{ link }}
 {% endif %}{% for curso in cursos %}
 {{ curso.etiqueta }}, {{ curso.total }}
-{% for alumno in curso.alumnos %}  - {{ alumno.nombre }} · {{ alumno.estado }} · nivel {{ alumno.nivel }} · {{ alumno.porcentaje }} · alerta del {{ alumno.fecha }}
+{% for alumno in curso.alumnos %}  - {{ alumno.nombre }} · {{ alumno.estado }} · nivel {{ alumno.nivel }} · {{ alumno.porcentaje }} · alerta del {{ alumno.fecha }}{% if alumno.revision %} · {{ alumno.revision }}{% endif %}
 {% endfor %}{% if curso.restantes %}  y {{ curso.restantes }} más
 {% endif %}{% endfor %}
 Este correo se envió automáticamente desde el sistema de asistencia.{% endautoescape %}

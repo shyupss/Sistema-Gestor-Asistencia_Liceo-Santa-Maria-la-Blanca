@@ -1,4 +1,5 @@
 """Formato para mostrar: etiqueta de curso, porcentaje y nivel."""
+import datetime
 import importlib
 from decimal import Decimal
 
@@ -76,6 +77,29 @@ class FormatearPorcentajeCortoTests(SimpleTestCase):
 
     def test_none_es_sin_datos(self):
         self.assertEqual(_formato().formatear_porcentaje_corto(None), "sin datos")
+
+
+class FormatearRevisionTests(SimpleTestCase):
+    def test_con_quien_y_cuando(self):
+        fecha = datetime.date(2026, 12, 20)
+        self.assertEqual(
+            _formato().formatear_revision("Ana Pérez", fecha), "Revisada por Ana Pérez el 20/12/2026",
+        )
+
+    def test_omite_lo_que_no_se_sabe(self):
+        fecha = datetime.date(2026, 3, 5)
+        formato = _formato().formatear_revision
+        self.assertEqual(formato("", fecha), "Revisada el 05/03/2026")
+        self.assertEqual(formato("Ana Pérez", None), "Revisada por Ana Pérez")
+        self.assertEqual(formato("", None), "Revisada")
+        self.assertEqual(formato(), "Revisada")
+
+    def test_no_depende_del_idioma_activo(self):
+        with translation.override("en"):
+            self.assertEqual(
+                _formato().formatear_revision("Ana", datetime.date(2026, 12, 20)),
+                "Revisada por Ana el 20/12/2026",
+            )
 
 
 class FormatearNivelTests(SimpleTestCase):

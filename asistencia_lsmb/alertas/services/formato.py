@@ -35,6 +35,20 @@ def formatear_porcentaje_corto(valor):
     return formatear_porcentaje(valor).replace(",0 %", "%").replace(" %", "%")
 
 
+def formatear_revision(revisada_por="", fecha=None):
+    """Quién y cuándo se revisó una alerta: "Revisada por Ana el 20/12/2026".
+
+    Omite lo que no se sabe: sin nombre, "Revisada el 20/12/2026"; sin fecha,
+    "Revisada por Ana"; sin ninguno de los dos, "Revisada". `fecha` es una date.
+    """
+    texto = "Revisada"
+    if revisada_por:
+        texto += f" por {revisada_por}"
+    if fecha:
+        texto += f" el {fecha.strftime('%d/%m/%Y')}"
+    return texto
+
+
 def formatear_nivel(nivel):
     """Etiqueta de un nivel de nivel_alerta ("critico" o "atencion")."""
     return ETIQUETAS_NIVEL[nivel]

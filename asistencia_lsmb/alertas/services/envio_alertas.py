@@ -22,7 +22,7 @@ from alertas.models import Funcionario, Notificacion, NotificacionCurso
 from alertas.queries.destinatario_queries import funcionarios_con_permiso, nombre_del_rol
 from alertas.services.alertas_service import PERMISO_REVISAR_ALERTAS
 from alertas.services.colores_nivel import tonos_correo
-from alertas.services.formato import formatear_nivel, formatear_porcentaje
+from alertas.services.formato import formatear_nivel, formatear_porcentaje, formatear_revision
 from alertas.services.resumen_alertas import construir_resumenes
 
 logger = logging.getLogger(__name__)
@@ -98,13 +98,27 @@ def _aviso_prueba(funcionario):
     }
 
 
-def _contexto(resumen, asunto, aviso_prueba=None):
+def _frase_total(resumen):
+    """Cuántos alumnos con alerta vigente tiene el destinatario y cuántos faltan por revisar."""
     alumnos = _cantidad(resumen.total_alumnos, "alumno", "alumnos")
     cursos = _cantidad(resumen.total_cursos, "curso", "cursos")
+    sin_revisar = resumen.total_sin_revisar
+    revisadas = resumen.total_alumnos - sin_revisar
+    if not revisadas:
+        return f"Tienes {alumnos} con alertas sin revisar en {cursos}."
+    if not sin_revisar:
+        return f"Tienes {alumnos} con alertas vigentes en {cursos}; todas ya fueron revisadas."
+    return (
+        f"Tienes {alumnos} con alertas vigentes en {cursos}: {sin_revisar} sin revisar y "
+        f"{_cantidad(revisadas, 'ya revisada', 'ya revisadas')}."
+    )
+
+
+def _contexto(resumen, asunto, aviso_prueba=None):
     return {
         "asunto": asunto,
         "nombre": resumen.funcionario.nombre,
-        "frase_total": f"Tienes {alumnos} con alertas sin revisar en {cursos}.",
+        "frase_total": _frase_total(resumen),
         "cursos": [
             {
                 "etiqueta": curso.nombre,
@@ -117,6 +131,10 @@ def _contexto(resumen, asunto, aviso_prueba=None):
                         "porcentaje": formatear_porcentaje(alumno.porcentaje),
                         "fecha": alumno.fecha_alerta.strftime("%d/%m/%Y"),
                         "tonos": tonos_correo(alumno.color),
+                        "revision": (
+                            formatear_revision(alumno.revisada_por, alumno.fecha_revision)
+                            if alumno.revisada else ""
+                        ),
                     }
                     for alumno in curso.alumnos
                 ],

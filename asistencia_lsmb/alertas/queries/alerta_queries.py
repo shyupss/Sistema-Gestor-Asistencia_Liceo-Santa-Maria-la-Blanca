@@ -54,7 +54,7 @@ def alertas_vigentes(periodo, cursos=None, estados=None, solo_sin_revisar=False,
             porcentaje_asistencia=Subquery(estado_alumno.values("porcentaje_asistencia")[:1]),
         )
         .filter(curso_id__isnull=False)
-        .select_related("alumno", "estado")
+        .select_related("alumno", "estado", "funcionario_revisa")
     )
     if cursos is not None:
         alertas = alertas.filter(curso_id__in=_ids(cursos))
