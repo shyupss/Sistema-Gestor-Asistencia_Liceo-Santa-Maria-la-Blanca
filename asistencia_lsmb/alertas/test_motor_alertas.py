@@ -121,6 +121,69 @@ class SincronizarAlertaTests(MotorAlertasBase):
         self.assertEqual(self._sincronizar(self.bien), "recuperada")
         self.assertEqual(Alerta.objects.get().motivo_cierre, "recuperado")
 
+    def _apagar_emision(self, estado):
+        """Apaga "emite alerta" en el estado (como haría la configuración) y relee la instancia."""
+        Estado.objects.filter(pk=estado.pk).update(es_no_ideal=False)
+        estado.refresh_from_db()
+
+    def test_apagar_emite_alerta_no_cierra_la_vigente_mientras_el_alumno_siga_en_el_estado(self):
+        self._sincronizar(self.bajo)
+        alerta = self._vigente()
+        self._apagar_emision(self.bajo)
+        self.assertEqual(self._sincronizar(self.bajo), "sin_cambio")
+        alerta.refresh_from_db()
+        self.assertIsNone(alerta.fecha_cierre)
+        self.assertIsNone(alerta.motivo_cierre)
+
+    def test_apagar_emite_alerta_tampoco_cierra_una_vigente_revisada(self):
+        self._sincronizar(self.bajo)
+        Alerta.objects.update(revisada=True)
+        self._apagar_emision(self.bajo)
+        self.assertEqual(self._sincronizar(self.bajo), "sin_cambio")
+        self.assertTrue(self._vigente().revisada)
+
+    def test_apagar_emite_alerta_frena_las_alertas_nuevas_de_ese_estado(self):
+        self._apagar_emision(self.bajo)
+        self.assertEqual(self._sincronizar(self.bajo), "sin_cambio")
+        self.assertFalse(Alerta.objects.exists())
+
+    def test_con_emite_alerta_apagado_la_vigente_se_cierra_al_pasar_a_un_estado_ideal(self):
+        self._sincronizar(self.bajo)
+        alerta = self._vigente()
+        self._apagar_emision(self.bajo)
+        despues = self.ahora + datetime.timedelta(hours=1)
+        self.assertEqual(self._sincronizar(self.bien, ahora=despues), "recuperada")
+        alerta.refresh_from_db()
+        self.assertEqual(alerta.fecha_cierre, despues)
+        self.assertEqual(alerta.motivo_cierre, "recuperado")
+
+    def test_con_emite_alerta_apagado_la_vigente_se_cierra_al_pasar_a_otro_estado_no_ideal(self):
+        self._sincronizar(self.bajo)
+        anterior = self._vigente()
+        self._apagar_emision(self.bajo)
+        self.assertEqual(self._sincronizar(self.muy_bajo), "cambio_estado")
+        anterior.refresh_from_db()
+        self.assertEqual(anterior.motivo_cierre, "cambio_estado")
+        self.assertEqual(self._vigente().estado, self.muy_bajo)
+
+    def test_con_emite_alerta_apagado_pasar_a_otro_estado_que_tampoco_emite_la_cierra(self):
+        self._sincronizar(self.bajo)
+        self._apagar_emision(self.bajo)
+        self._apagar_emision(self.muy_bajo)
+        self.assertEqual(self._sincronizar(self.muy_bajo), "recuperada")
+        self.assertEqual(Alerta.objects.get().motivo_cierre, "recuperado")
+        self.assertFalse(self._vigentes().exists())
+
+    def test_volver_a_encender_emite_alerta_deja_la_vigente_como_estaba(self):
+        self._sincronizar(self.bajo)
+        alerta = self._vigente()
+        self._apagar_emision(self.bajo)
+        self._sincronizar(self.bajo)
+        Estado.objects.filter(pk=self.bajo.pk).update(es_no_ideal=True)
+        self.bajo.refresh_from_db()
+        self.assertEqual(self._sincronizar(self.bajo), "sin_cambio")
+        self.assertEqual(self._vigente().pk, alerta.pk)
+
     def test_revisada_y_luego_cambio_de_estado_la_nueva_nace_sin_revisar(self):
         self._sincronizar(self.bajo)
         anterior = self._vigente()
@@ -351,14 +414,19 @@ class EngancheRecalcularTests(MotorAlertasBase):
             ["cambio_estado", "recuperado"],
         )
 
-    def test_un_estado_que_deja_de_ser_no_ideal_cierra_con_recuperado(self):
+    def test_un_estado_que_deja_de_emitir_alerta_no_cierra_la_vigente_hasta_que_el_alumno_mejora(self):
         self._registros(presentes=7, ausentes=3)  # 70 % -> Bajo
         recalcular_estado_alumno(self.alumno, self.periodo)
         alerta = self._vigente()
         Estado.objects.filter(pk=self.bajo.pk).update(es_no_ideal=False)
         recalcular_estado_alumno(self.alumno, self.periodo)
         alerta.refresh_from_db()
-        self.assertIsNotNone(alerta.fecha_cierre)
+        self.assertIsNone(alerta.fecha_cierre)
+        self.assertEqual(self._vigente().pk, alerta.pk)
+        # Cuando el alumno cambia de estado (aquí a Bien), recién se cierra.
+        self._registros(presentes=180, ausentes=0)  # -> Bien
+        recalcular_estado_alumno(self.alumno, self.periodo)
+        alerta.refresh_from_db()
         self.assertEqual(alerta.motivo_cierre, "recuperado")
         self.assertFalse(self._vigentes().exists())
 

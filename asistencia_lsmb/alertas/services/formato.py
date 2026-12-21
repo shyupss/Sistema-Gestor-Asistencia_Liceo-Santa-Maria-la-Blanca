@@ -27,6 +27,14 @@ def formatear_porcentaje(valor):
     return f"{redondeado} %".replace(".", ",")
 
 
+def formatear_porcentaje_corto(valor):
+    """Como formatear_porcentaje, pero compacto: "72%", "72,5%"; "sin datos" si es None.
+
+    Quita el ",0" de los enteros y el espacio antes del "%" (para tarjetas y campana).
+    """
+    return formatear_porcentaje(valor).replace(",0 %", "%").replace(" %", "%")
+
+
 def formatear_nivel(nivel):
     """Etiqueta de un nivel de nivel_alerta ("critico" o "atencion")."""
     return ETIQUETAS_NIVEL[nivel]

@@ -19,6 +19,31 @@ def clases_pastilla(color):
     }
 
 
+def clases_tarjeta(color):
+    """Clases de Tailwind de la tarjeta del listado para un Estado.color.
+
+    Las familias con tonos usan el borde, el fondo claro, el ícono y la insignia de su
+    color. `gris` y cualquier valor desconocido usan un gris legible: la paleta no
+    tiene los tonos DEFAULT, fondo ni oscuro de gris, y sin esto la tarjeta saldría sin
+    borde ni fondo en la insignia.
+    """
+    if color in FAMILIAS_CON_TONOS:
+        return {
+            'borde': f'border-l-{color}',
+            'icono_fondo': f'bg-{color}-claro',
+            'icono': f'text-{color}',
+            'insignia_fondo': f'bg-{color}-fondo',
+            'insignia_texto': f'text-{color}-oscuro',
+        }
+    return {
+        'borde': 'border-l-gris-texto',
+        'icono_fondo': 'bg-gris-claro',
+        'icono': 'text-gris-texto',
+        'insignia_fondo': 'bg-gris-claro',
+        'insignia_texto': 'text-negro-texto',
+    }
+
+
 # Los mismos tonos de la paleta de static/js/tailwind.config.js, en hexadecimal: los clientes de
 # correo no cargan Tailwind, así que el correo los lleva en línea. Un test los compara con el
 # archivo de la paleta. borde = DEFAULT, fondo = fondo, texto = oscuro, claro = claro.
