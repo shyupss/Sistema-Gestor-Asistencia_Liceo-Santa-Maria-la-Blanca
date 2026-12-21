@@ -5,12 +5,14 @@ POST /alertas/configuracion/guardar/    guarda toda la configuración; el contra
                                         claude/CONTRATO_ALERTAS_CONFIG.md y la lógica en
                                         alertas/services/configuracion_service.py.
 
-Los dos exigen el permiso "configurar_umbrales". Autenticación: hasta que exista el login, el funcionario sale de
-FUNCIONARIO_REVISOR_PRUEBA_EMAIL (ver alertas/services/identidad.py); para entrar a esta página, su rol debe tener
-ese permiso.
+Los dos exigen el permiso "configurar_umbrales". El funcionario sale de la sesión del login (ver
+alertas/services/identidad.py). La página, como el resto del sistema, redirige al login si no hay sesión; el guardado
+está marcado con @login_not_required para responder 401 en JSON (como la revisión de alertas y la campana) en vez de
+redirigir, porque lo llama un fetch.
 """
 import json
 
+from django.contrib.auth.decorators import login_not_required
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import render
 from django.urls import reverse
@@ -57,6 +59,7 @@ def _leer_config(request):
     return datos
 
 
+@login_not_required
 def guardar_configuracion(request):
     """POST /alertas/configuracion/guardar/: guarda la configuración completa (la misma forma que `config`).
 

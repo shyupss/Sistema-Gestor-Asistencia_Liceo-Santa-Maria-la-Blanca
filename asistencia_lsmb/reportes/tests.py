@@ -18,12 +18,14 @@ from asistencia.models import (
     Paso_Lista,
     Tipos_Asistencia,
 )
+from inicio.test_utils import crear_funcionario_autenticado
 from reportes.models import ReporteGenerado
 from reportes.services.retencion import expirar_archivos_reportes
 
 
 class VistaPreviaReportesTests(TestCase):
     def setUp(self):
+        crear_funcionario_autenticado(self.client)
         self.periodo = PeriodoAcademico.objects.create(
             anio=2026,
             fecha_inicio=datetime.date(2026, 3, 1),

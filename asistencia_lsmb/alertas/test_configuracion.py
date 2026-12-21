@@ -11,7 +11,7 @@ from pathlib import Path
 from unittest import mock
 
 from django.db import transaction
-from django.test import Client, SimpleTestCase, TestCase, override_settings
+from django.test import Client, SimpleTestCase, TestCase
 from django.urls import reverse
 from django.utils import timezone
 
@@ -31,6 +31,7 @@ from alertas.services.configuracion_service import (
 from alertas.services.reclasificacion import reclasificar_alumnos
 from alertas.views import configuracion as vistas
 from asistencia.services import asistencia_service
+from inicio.test_utils import autenticar_funcionario
 
 UN_DIA = datetime.timedelta(days=1)
 CORREO = "configura@liceo.cl"
@@ -902,7 +903,6 @@ class PermisoTests(ConfigBase):
         self.assertFalse(puede_configurar(None))
 
 
-@override_settings(FUNCIONARIO_REVISOR_PRUEBA_EMAIL=CORREO)
 class VistaBase(ConfigBase):
     def setUp(self):
         super().setUp()
@@ -917,6 +917,7 @@ class VistaBase(ConfigBase):
             cargo=self.cargo, rut="9-9", nombre="Quien configura", email=CORREO,
         )
         self.cuenta = Cuenta.objects.create(funcionario=self.funcionario, rol=self.rol_con_permiso, activo=True)
+        autenticar_funcionario(self.client, self.funcionario)
 
     def _quitar_permiso(self):
         Cuenta.objects.filter(pk=self.cuenta.pk).update(rol=self.rol_sin_permiso)
@@ -977,13 +978,17 @@ class PaginaConfiguracionTests(VistaBase):
         self.assertEqual(respuesta.status_code, 403)
         self.assertNotContains(respuesta, "Nivel 2", status_code=403)
 
-    def test_con_la_cuenta_inactiva_responde_403(self):
+    def test_con_la_cuenta_inactiva_cierra_la_sesion_y_redirige_al_login(self):
         Cuenta.objects.filter(pk=self.cuenta.pk).update(activo=False)
-        self.assertEqual(self._get().status_code, 403)
+        respuesta = self._get()
+        self.assertEqual(respuesta.status_code, 302)
+        self.assertTrue(respuesta["Location"].startswith(reverse("login")))
 
-    def test_sin_funcionario_responde_403(self):
-        with override_settings(FUNCIONARIO_REVISOR_PRUEBA_EMAIL=""):
-            self.assertEqual(self._get().status_code, 403)
+    def test_sin_sesion_redirige_al_login(self):
+        self.client.logout()
+        respuesta = self._get()
+        self.assertEqual(respuesta.status_code, 302)
+        self.assertTrue(respuesta["Location"].startswith(reverse("login")))
 
 
 class GuardarEndpointTests(VistaBase):
@@ -1038,9 +1043,13 @@ class GuardarEndpointTests(VistaBase):
         self._assert_error(respuesta, 405, "metodo_no_permitido")
         self.assertEqual(respuesta["Allow"], "POST")
 
-    def test_sin_funcionario_responde_401(self):
-        with override_settings(FUNCIONARIO_REVISOR_PRUEBA_EMAIL=""):
-            self._assert_error(self._post(self._config()), 401, "sin_funcionario")
+    def test_sin_sesion_responde_401_en_json_y_no_redirige(self):
+        self.client.logout()
+        self._assert_error(self._post(self._config()), 401, "sin_funcionario")
+
+    def test_con_la_cuenta_inactiva_responde_401(self):
+        Cuenta.objects.filter(pk=self.cuenta.pk).update(activo=False)
+        self._assert_error(self._post(self._config()), 401, "sin_funcionario")
 
     def test_sin_permiso_responde_403_y_no_guarda(self):
         self._quitar_permiso()
@@ -1100,10 +1109,11 @@ class GuardarEndpointTests(VistaBase):
 
     def test_orden_de_las_verificaciones(self):
         # Método antes que funcionario.
-        with override_settings(FUNCIONARIO_REVISOR_PRUEBA_EMAIL=""):
-            self._assert_error(self.client.get(self._url()), 405, "metodo_no_permitido")
-            # Funcionario antes que permiso.
-            self._assert_error(self._post("{mal"), 401, "sin_funcionario")
+        self.client.logout()
+        self._assert_error(self.client.get(self._url()), 405, "metodo_no_permitido")
+        # Funcionario antes que permiso.
+        self._assert_error(self._post("{mal"), 401, "sin_funcionario")
+        autenticar_funcionario(self.client, self.funcionario)
         # Permiso antes que cuerpo.
         self._quitar_permiso()
         respuesta = self.client.post(self._url(), data="{mal", content_type="application/json")
@@ -1111,12 +1121,14 @@ class GuardarEndpointTests(VistaBase):
 
     def test_el_middleware_csrf_esta_activo(self):
         cliente = Client(enforce_csrf_checks=True)
+        autenticar_funcionario(cliente, self.funcionario)
         respuesta = cliente.post(self._url(), data=json.dumps(self._config()), content_type="application/json")
         self.assertEqual(respuesta.status_code, 403)
         self.assertEqual(ConfigGeneral.obtener().meta_asistencia, 75)
 
     def test_el_token_de_la_cookie_sirve_para_guardar(self):
         cliente = Client(enforce_csrf_checks=True)
+        autenticar_funcionario(cliente, self.funcionario)
         token = cliente.get(reverse("alertas_configuracion")).cookies["csrftoken"].value
         config = self._config()
         config["meta"] = 66

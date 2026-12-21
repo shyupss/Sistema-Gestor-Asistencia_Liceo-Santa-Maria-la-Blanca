@@ -12,10 +12,12 @@ from asistencia.models import (
 	Paso_Lista,
 	Tipos_Asistencia,
 )
+from inicio.test_utils import crear_funcionario_autenticado
 
 
 class ModificarAsistenciaTests(TestCase):
 	def setUp(self):
+		crear_funcionario_autenticado(self.client)
 		periodo = PeriodoAcademico.objects.create(
 			anio=2026,
 			fecha_inicio=datetime.date(2026, 3, 1),

@@ -13,6 +13,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from academico.models import Curso, PeriodoAcademico
+from inicio.test_utils import crear_funcionario_autenticado
 from administracion.forms import CursoForm
 from administracion.services.ambiente_prueba import (
     AVISO_SIN_ESTADOS,
@@ -541,6 +542,8 @@ class HabilitacionAmbientePruebaTests(TestCase):
     def setUp(self):
         _vaciar()
         _crear_niveles()
+        # La sesión necesita un funcionario con cuenta (y su rol): cuenta como 1 en los conteos de roles y funcionarios.
+        crear_funcionario_autenticado(self.client)
         self.url = reverse("preparar_ambiente_prueba")
 
     @override_settings(PERMITIR_AMBIENTE_PRUEBA=False)
@@ -550,8 +553,8 @@ class HabilitacionAmbientePruebaTests(TestCase):
         mensajes = _mensajes(respuesta)
         self.assertEqual([nivel for nivel, _ in mensajes], ["error"])
         self.assertIn("deshabilitado", mensajes[0][1])
-        self.assertEqual(Rol.objects.count(), 0)
-        self.assertEqual(Funcionario.objects.count(), 0)
+        self.assertEqual(Rol.objects.count(), 1)
+        self.assertEqual(Funcionario.objects.count(), 1)
         self.assertEqual(Curso.objects.count(), 0)
 
     @override_settings(PERMITIR_AMBIENTE_PRUEBA=True)
@@ -569,12 +572,12 @@ class HabilitacionAmbientePruebaTests(TestCase):
             with self.subTest(fragmento=fragmento):
                 self.assertIn(fragmento, texto)
         self.assertNotIn(AVISO_SIN_ESTADOS, texto)
-        self.assertEqual(Funcionario.objects.count(), 29)
+        self.assertEqual(Funcionario.objects.count(), 30)
         # Segunda vez: nada nuevo.
         respuesta = self.client.post(self.url)
         # Los mensajes sin mostrar se acumulan en la sesión: el nuevo es el último.
         self.assertIn("ya estaba preparado", _mensajes(respuesta)[-1][1])
-        self.assertEqual(Funcionario.objects.count(), 29)
+        self.assertEqual(Funcionario.objects.count(), 30)
 
     @override_settings(PERMITIR_AMBIENTE_PRUEBA=True)
     def test_vista_sin_estados_no_ideales_avisa(self):
@@ -599,20 +602,20 @@ class HabilitacionAmbientePruebaTests(TestCase):
         mensajes = _mensajes(respuesta)
         self.assertEqual(mensajes[0][0], "error")
         self.assertIn("99000001-0", mensajes[0][1])
-        self.assertEqual(Rol.objects.count(), 0)
+        self.assertEqual(Rol.objects.count(), 1)
         self.assertEqual(PeriodoAcademico.objects.count(), 0)
         self.assertEqual(Curso.objects.count(), 0)
 
     @override_settings(PERMITIR_AMBIENTE_PRUEBA=True)
     def test_vista_solo_acepta_post(self):
         self.assertEqual(self.client.get(self.url).status_code, 405)
-        self.assertEqual(Rol.objects.count(), 0)
+        self.assertEqual(Rol.objects.count(), 1)
 
     @override_settings(PERMITIR_AMBIENTE_PRUEBA=False)
     def test_comando_apagado_falla(self):
         with self.assertRaises(CommandError):
             call_command("preparar_ambiente_prueba", stdout=StringIO())
-        self.assertEqual(Rol.objects.count(), 0)
+        self.assertEqual(Rol.objects.count(), 1)
 
     @override_settings(PERMITIR_AMBIENTE_PRUEBA=True)
     def test_comando_encendido_crea_e_imprime_resumen(self):
@@ -627,7 +630,7 @@ class HabilitacionAmbientePruebaTests(TestCase):
             with self.subTest(fragmento=fragmento):
                 self.assertIn(fragmento, texto)
         self.assertNotIn(AVISO_SIN_ESTADOS, texto)
-        self.assertEqual(Funcionario.objects.count(), 29)
+        self.assertEqual(Funcionario.objects.count(), 30)
 
     @override_settings(PERMITIR_AMBIENTE_PRUEBA=True)
     def test_comando_sin_estados_no_ideales_avisa(self):
@@ -647,7 +650,7 @@ class HabilitacionAmbientePruebaTests(TestCase):
         )
         with self.assertRaises(CommandError):
             call_command("preparar_ambiente_prueba", stdout=StringIO())
-        self.assertEqual(Rol.objects.count(), 0)
+        self.assertEqual(Rol.objects.count(), 1)
         self.assertEqual(Curso.objects.count(), 0)
 
     def test_el_setting_esta_apagado_por_defecto(self):

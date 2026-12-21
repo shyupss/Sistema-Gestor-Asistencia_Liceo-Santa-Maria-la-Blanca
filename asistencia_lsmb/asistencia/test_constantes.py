@@ -112,7 +112,8 @@ class CatalogosSoloLecturaAdminTests(TestCase):
         )
 
     def setUp(self):
-        self.client.force_login(self.admin_user)
+        # Sin `backend`, force_login usa el primero (GoogleAccountBackend), que solo reconoce funcionarios.
+        self.client.force_login(self.admin_user, backend="django.contrib.auth.backends.ModelBackend")
 
     def test_permisos_del_modeladmin(self):
         request = RequestFactory().get("/")
