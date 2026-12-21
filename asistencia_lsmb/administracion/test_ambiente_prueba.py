@@ -166,9 +166,13 @@ class ServicioAmbientePruebaTests(TestCase):
         self.assertEqual(
             revisar.descripcion, "Permite revisar alertas y recibir notificaciones de alertas.",
         )
-        for permiso in Permiso.objects.exclude(codigo="revisar_alertas"):
+        for permiso in Permiso.objects.exclude(codigo__in=("revisar_alertas", "configurar_umbrales")):
             with self.subTest(codigo=permiso.codigo):
                 self.assertEqual(permiso.descripcion, "(ficticio, sin efecto en el código)")
+        # configurar_umbrales sí tiene efecto desde H15: la página y el guardado de la configuración lo exigen.
+        umbrales = Permiso.objects.get(codigo="configurar_umbrales")
+        self.assertEqual(umbrales.nombre, "Configurar umbrales")
+        self.assertNotIn("ficticio", umbrales.descripcion)
 
     def test_no_modifica_un_permiso_existente(self):
         Permiso.objects.create(codigo="revisar_alertas", nombre="Otro", descripcion="editado")

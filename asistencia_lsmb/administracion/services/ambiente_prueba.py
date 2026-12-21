@@ -56,7 +56,11 @@ PERMISOS = {
     "ver_monitoreo": ("Ver monitoreo", FICTICIO),
     "gestionar_justificaciones": ("Gestionar justificaciones", FICTICIO),
     "cargar_datos": ("Cargar datos", FICTICIO),
-    "configurar_umbrales": ("Configurar umbrales", FICTICIO),
+    "configurar_umbrales": (
+        "Configurar umbrales",
+        "Permite ver y cambiar la configuración de alertas: niveles, umbrales, "
+        "a quién se notifica y cuándo se envían los resúmenes.",
+    ),
 }
 
 NIVELES = (1, 2, 3, 4)
