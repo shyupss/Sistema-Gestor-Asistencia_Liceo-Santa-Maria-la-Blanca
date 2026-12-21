@@ -35,6 +35,10 @@ CSRF_TRUSTED_ORIGINS = [
     if origen.strip()
 ]
 SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+SESSION_COOKIE_SECURE = not DEBUG
+CSRF_COOKIE_SECURE = not DEBUG
+SESSION_COOKIE_SAMESITE = 'Lax'
+CSRF_COOKIE_SAMESITE = 'Lax'
 
 # Application definition
 
@@ -61,9 +65,22 @@ MIDDLEWARE = [
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
+    'inicio.middleware.LoginRequiredMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
+
+AUTHENTICATION_BACKENDS = [
+    'inicio.backends.GoogleAccountBackend',
+    'django.contrib.auth.backends.ModelBackend',
+]
+LOGIN_URL = 'login'
+LOGIN_REDIRECT_URL = 'monitoreo'
+LOGOUT_REDIRECT_URL = 'login'
+GOOGLE_OAUTH_CLIENT_ID = os.getenv('GOOGLE_OAUTH_CLIENT_ID', '').strip()
+GOOGLE_OAUTH_CLIENT_SECRET = os.getenv('GOOGLE_OAUTH_CLIENT_SECRET', '').strip()
+GOOGLE_OAUTH_REDIRECT_URI = os.getenv('GOOGLE_OAUTH_REDIRECT_URI', '').strip()
+LOGIN_CONTACT_EMAIL = os.getenv('LOGIN_CONTACT_EMAIL', '').strip()
 
 ROOT_URLCONF = 'project.urls'
 
@@ -199,10 +216,6 @@ ALERTAS_ES_DIA_HABIL = "project.dias_habiles.es_dia_habil"
 # Habilita el botón y el comando "Preparar ambiente de prueba" (datos ficticios).
 # Apagado por defecto; las vistas de administración aún no tienen control de acceso.
 PERMITIR_AMBIENTE_PRUEBA = os.getenv("PERMITIR_AMBIENTE_PRUEBA", "").strip().lower() in {"1", "true", "yes"}
-
-# Correo del funcionario que revisa alertas mientras no exista el login
-# (alertas/services/identidad.py). Vacío: la revisión responde 401 a todos.
-FUNCIONARIO_REVISOR_PRUEBA_EMAIL = os.getenv("FUNCIONARIO_REVISOR_PRUEBA_EMAIL", "").strip()
 
 # Correo saliente (resúmenes de alertas). Una variable vacía cuenta como no definida.
 EMAIL_HOST = os.getenv("EMAIL_HOST", "").strip()

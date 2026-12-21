@@ -28,24 +28,30 @@
         <!-- Campana de notificaciones de alertas recientes -->
         {% campana_alertas %}
         <!-- Componente usuario -->
-        <div class="group flex items-center space-x-3 bg-azul-oscuro border border-azul rounded-xl px-3 py-1.5 cursor-pointer hover:border-azul-suave transition-colors">
+        <div class="flex items-center space-x-3 bg-azul-oscuro border border-azul rounded-xl px-3 py-1.5">
             <!-- Avatar -->
             <div class="w-9 h-9 md:w-10 md:h-10 rounded-full bg-azul flex items-center justify-center font-bold text-sm text-blanco shrink-0">
-                ADM <!-- TODO: CAMBIAR POR INICIALES DEL USUARIO -->
+                {{ request.user.cuenta.funcionario.nombre|slice:":1"|upper }}
             </div>
 
             <!-- Información usuario -->
             <div class="hidden md:flex flex-col text-left pr-2">
                 <span class="text-sm font-semibold leading-tight">
-                    Grupo 7 <!-- TODO: REQUEST DEL NOMBRE DE USUARIO -->
+                    {{ request.user.cuenta.funcionario.nombre }}
                 </span>
                 <span class="text-xs font-semibold text-azul-brillante leading-tight">
-                    Administrador <!-- TODO: REQUEST DEL ROL DEL USUARIO -->
+                    {{ request.user.cuenta.rol.nombre }}
                 </span>
             </div>
 
             <!-- Icono hamburguesa -->
-            <i data-lucide="menu" class="w-6 h-6 text-blanco group-hover:text-azul-fondo transition-colors"></i>
+            <form method="post" action="{% url 'logout' %}">
+                {% csrf_token %}
+                <button type="submit" title="Cerrar sesión" aria-label="Cerrar sesión"
+                    class="flex h-10 w-10 items-center justify-center rounded-full text-blanco transition-colors hover:bg-azul hover:text-azul-fondo focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blanco">
+                    <i data-lucide="log-out" class="h-5 w-5"></i>
+                </button>
+            </form>
         </div>
     </div>
 </header>

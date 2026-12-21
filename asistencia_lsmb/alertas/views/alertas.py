@@ -28,6 +28,7 @@ conteos de las pastillas); aquí solo se leen los parámetros, se pagina y se ar
 """
 import json
 
+from django.contrib.auth.decorators import login_not_required
 from django.core.paginator import Paginator
 from django.http import JsonResponse
 from django.shortcuts import render
@@ -169,6 +170,7 @@ def _leer_nota(request):
     return request.POST.get("nota")
 
 
+@login_not_required
 def revisar_alerta(request, alerta_id):
     """POST /alertas/<alerta_id>/revisar/: marca la alerta como revisada por el funcionario actual.
 
@@ -186,9 +188,8 @@ def revisar_alerta(request, alerta_id):
 
     CSRF: el middleware CSRF está activo, así que el fetch debe enviar la
     cabecera X-CSRFToken.
-    Autenticación: hasta que exista el login, la vista no tiene autenticación.
-    El funcionario sale de FUNCIONARIO_REVISOR_PRUEBA_EMAIL (ver
-    alertas/services/identidad.py); con la variable vacía responde 401 a todos.
+    Autenticación: la vista usa la sesión del login. Si no hay una cuenta vinculada
+    o el funcionario está inactivo, responde 401.
     """
     if request.method != "POST":
         respuesta = _error(405, "metodo_no_permitido")

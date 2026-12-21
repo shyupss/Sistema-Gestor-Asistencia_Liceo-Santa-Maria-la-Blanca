@@ -26,6 +26,7 @@ from alertas.queries.campana_queries import LIMITE_PANEL, alertas_nuevas, alerta
 from alertas.services import campana_service
 from alertas.services.campana_service import datos_campana, marcar_vistas
 from alertas.views import campana as campana_views
+from inicio.test_utils import autenticar_funcionario
 
 UN_DIA = datetime.timedelta(days=1)
 UNA_HORA = datetime.timedelta(hours=1)
@@ -330,11 +331,11 @@ class MarcarVistasTests(CampanaBase):
         self.assertFalse(alerta.revisada)  # "vista" no es "revisada"
 
 
-@override_settings(FUNCIONARIO_REVISOR_PRUEBA_EMAIL=CORREO)
 class VistaMarcarVistasTests(CampanaBase):
     def setUp(self):
         super().setUp()
         self.funcionario = self._funcionario(1, vistas_hasta=self.ahora - 2 * UN_DIA)
+        autenticar_funcionario(self.client, self.funcionario)
         self.url = reverse("campana_marcar_vistas")
 
     def _post(self, cuerpo):
@@ -378,8 +379,8 @@ class VistaMarcarVistasTests(CampanaBase):
                 self.assertEqual(respuesta["Allow"], "POST")
 
     def test_401_sin_funcionario(self):
-        with self.settings(FUNCIONARIO_REVISOR_PRUEBA_EMAIL=""):
-            respuesta = self._post("{}")
+        self.client.logout()
+        respuesta = self._post("{}")
         self.assertEqual(respuesta.status_code, 401)
         self.assertEqual(respuesta.json(), {"ok": False, "error": "sin_funcionario"})
 
@@ -390,12 +391,19 @@ class VistaMarcarVistasTests(CampanaBase):
         self.assertEqual(self._marca(self.funcionario), marca)
 
 
-@override_settings(FUNCIONARIO_REVISOR_PRUEBA_EMAIL=CORREO)
+@override_settings(STORAGES={
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
+})
 class CampanaEnLaPaginaTests(CampanaBase):
     """El tag {% campana_alertas %} del header con datos reales."""
 
+    def _autenticar(self, funcionario):
+        autenticar_funcionario(self.client, funcionario)
+
     def test_la_pagina_trae_la_url_del_aviso_el_corte_y_el_token(self):
-        self._funcionario(1, vistas_hasta=self.ahora - UN_DIA)
+        funcionario = self._funcionario(1, vistas_hasta=self.ahora - UN_DIA)
+        self._autenticar(funcionario)
         self._caso(creada=self.ahora - UNA_HORA)
         respuesta = self.client.get("/alertas/")
         self.assertEqual(respuesta.status_code, 200)
@@ -404,14 +412,16 @@ class CampanaEnLaPaginaTests(CampanaBase):
         self.assertContains(respuesta, "pendientes: 1")
 
     def test_el_corte_de_la_pagina_es_una_fecha_con_zona_horaria(self):
-        self._funcionario(1, vistas_hasta=self.ahora - UN_DIA)
+        funcionario = self._funcionario(1, vistas_hasta=self.ahora - UN_DIA)
+        self._autenticar(funcionario)
         html = self.client.get("/alertas/").content.decode()
         corte = re.search(r"corte: '([^']+)'", html).group(1)
         self.assertTrue(campana_views.parse_datetime(corte) is not None)
         self.assertFalse(timezone.is_naive(campana_views.parse_datetime(corte)))
 
     def test_el_panel_dibuja_la_alerta_con_su_nivel_anterior(self):
-        self._funcionario(1, vistas_hasta=self.ahora - UN_DIA)
+        funcionario = self._funcionario(1, vistas_hasta=self.ahora - UN_DIA)
+        self._autenticar(funcionario)
         alerta = self._caso(estado=self.grave, creada=self.ahora - UNA_HORA, nombre="Ana Pérez")
         self._historial(alerta.alumno, self.grave, self.leve, self.ahora - 2 * UNA_HORA)
         html = self.client.get("/alertas/").content.decode()
@@ -419,6 +429,8 @@ class CampanaEnLaPaginaTests(CampanaBase):
         self.assertIn("Leve", html)
 
     def test_si_la_campana_falla_la_pagina_sigue_respondiendo(self):
+        funcionario = self._funcionario(1)
+        self._autenticar(funcionario)
         with mock.patch("alertas.templatetags.campana_alertas.datos_campana", side_effect=RuntimeError("falla")):
             with self.assertLogs("alertas.templatetags.campana_alertas", level="ERROR"):
                 respuesta = self.client.get("/alertas/")

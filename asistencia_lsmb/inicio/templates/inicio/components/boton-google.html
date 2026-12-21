@@ -1,5 +1,4 @@
-<form method="post"
-    {% if google_login_url %}action="{{ google_login_url }}"{% endif %}
+<form method="post" action="{{ google_login_url }}"
     x-data="botonGoogle"
     @submit="enviar($event)"
     @pageshow.window="restablecer($event)"
@@ -50,15 +49,6 @@
                     return;
                 }
                 this.cargando = true;
-
-                // [TEMPORAL FRONTEND] Espera simulada: sin google_login_url el formulario no tiene `action` y no debe enviar nada.
-                // Solo sirve para poder validar el estado "cargando" sin backend. Con `action` este bloque no corre.
-                // Se borra completo (el `if` y su cuerpo) cuando backend exponga la URL.
-                if (!evento.target.getAttribute('action')) {
-                    evento.preventDefault();
-                    setTimeout(() => { this.cargando = false; }, 1800);
-                    return;
-                }
 
                 // Si el usuario cancela la navegación (Detener), el botón no debe quedar bloqueado para siempre.
                 setTimeout(() => { this.cargando = false; }, ESPERA_MAXIMA_MS);

@@ -25,6 +25,9 @@ from academico import perfiles_views
 urlpatterns = [
     path('admin/', admin.site.urls),
     path('', inicio_views.pagina_login, name='login'),
+    path('oauth/google/', inicio_views.iniciar_login_google, name='google_login'),
+    path('oauth/google/callback/', inicio_views.callback_google, name='google_callback'),
+    path('logout/', inicio_views.cerrar_sesion, name='logout'),
     path('alumnos/', academico_views.pagina_alumnos, name = 'alumnos'),
     path('alumnos/<int:alumno_id>/', perfiles_views.perfil_alumno, name='perfil_alumno'),
     path('cursos/', academico_views.pagina_cursos, name= 'cursos'),

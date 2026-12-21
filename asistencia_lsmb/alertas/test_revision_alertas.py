@@ -9,7 +9,7 @@ import json
 import re
 from pathlib import Path
 
-from django.conf import settings
+from django.contrib.auth.models import AnonymousUser
 from django.test import Client, RequestFactory, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
@@ -22,6 +22,7 @@ from alertas.models import (
 )
 from alertas.queries import alcance_queries
 from alertas.services import alertas_service
+from inicio.test_utils import autenticar_funcionario, usuario_para_funcionario
 
 UN_DIA = datetime.timedelta(days=1)
 CORREO_REVISOR = "funcionario1@liceo.cl"
@@ -57,6 +58,7 @@ class RevisionBase(TestCase):
             alumno=self.alumno, periodo=self.periodo, estado=self.bajo, porcentaje_asistencia=70,
         )
         self.alerta = self._alerta(self.alumno)
+        autenticar_funcionario(self.client, self.revisor)
 
     # --- datos ---
 
@@ -348,27 +350,29 @@ class FuncionarioActualTests(RevisionBase):
     def _funcionario_actual(self):
         from alertas.services.identidad import funcionario_actual
 
-        return funcionario_actual(RequestFactory().get("/"))
+        request = RequestFactory().get("/")
+        request.user = usuario_para_funcionario(self.revisor)
+        return funcionario_actual(request)
 
-    def test_el_setting_existe_y_viene_recortado(self):
-        valor = settings.FUNCIONARIO_REVISOR_PRUEBA_EMAIL
-        self.assertIsInstance(valor, str)
-        self.assertEqual(valor, valor.strip())
+    def test_devuelve_funcionario_de_la_sesion(self):
+        self.assertEqual(self._funcionario_actual(), self.revisor)
 
-    def test_busca_el_correo_sin_distinguir_mayusculas(self):
-        with self.settings(FUNCIONARIO_REVISOR_PRUEBA_EMAIL="FUNCIONARIO1@Liceo.CL"):
-            self.assertEqual(self._funcionario_actual(), self.revisor)
+    def test_sin_usuario_autenticado_da_none(self):
+        from alertas.services.identidad import funcionario_actual
 
-    def test_setting_vacio_da_none(self):
-        with self.settings(FUNCIONARIO_REVISOR_PRUEBA_EMAIL=""):
-            self.assertIsNone(self._funcionario_actual())
+        request = RequestFactory().get("/")
+        request.user = AnonymousUser()
+        self.assertIsNone(funcionario_actual(request))
 
-    def test_correo_inexistente_da_none(self):
-        with self.settings(FUNCIONARIO_REVISOR_PRUEBA_EMAIL="nadie@liceo.cl"):
-            self.assertIsNone(self._funcionario_actual())
+    def test_usuario_sin_cuenta_de_funcionario_da_none(self):
+        from alertas.services.identidad import funcionario_actual
+        from django.contrib.auth import get_user_model
+
+        request = RequestFactory().get("/")
+        request.user = get_user_model().objects.create_user(username="sin-cuenta")
+        self.assertIsNone(funcionario_actual(request))
 
 
-@override_settings(FUNCIONARIO_REVISOR_PRUEBA_EMAIL=CORREO_REVISOR)
 class RevisarEndpointTests(RevisionBase):
     def _url(self, alerta_id=None):
         return reverse("alerta_revisar", args=[alerta_id or self.alerta.pk])
@@ -422,9 +426,8 @@ class RevisarEndpointTests(RevisionBase):
                 self.assertEqual(respuesta.json(), self._esperado(None))
 
     def test_401_sin_funcionario(self):
-        for correo in ("", "nadie@liceo.cl"):
-            with self.subTest(correo=correo), self.settings(FUNCIONARIO_REVISOR_PRUEBA_EMAIL=correo):
-                self._assert_error(self.client.post(self._url()), 401, "sin_funcionario")
+        self.client.logout()
+        self._assert_error(self.client.post(self._url()), 401, "sin_funcionario")
         self.assertFalse(self._foto()["revisada"])
 
     def test_404_alerta_inexistente(self):
@@ -432,15 +435,15 @@ class RevisarEndpointTests(RevisionBase):
         self._assert_error(self.client.post(self._url(inexistente)), 404, "no_encontrada")
 
     def test_403_sin_permiso(self):
-        self._funcionario(2, self.rol_sin_permiso)
-        with self.settings(FUNCIONARIO_REVISOR_PRUEBA_EMAIL="funcionario2@liceo.cl"):
-            self._assert_error(self.client.post(self._url()), 403, "sin_permiso")
+        sin_permiso = self._funcionario(2, self.rol_sin_permiso)
+        autenticar_funcionario(self.client, sin_permiso)
+        self._assert_error(self.client.post(self._url()), 403, "sin_permiso")
 
     def test_403_fuera_de_alcance(self):
         otro = self._funcionario(2, self.rol_seleccionados)
         FuncionarioCurso.objects.create(funcionario=otro, curso=self.otro_curso)
-        with self.settings(FUNCIONARIO_REVISOR_PRUEBA_EMAIL="funcionario2@liceo.cl"):
-            self._assert_error(self.client.post(self._url()), 403, "fuera_de_alcance")
+        autenticar_funcionario(self.client, otro)
+        self._assert_error(self.client.post(self._url()), 403, "fuera_de_alcance")
         self.assertFalse(self._foto()["revisada"])
 
     def test_409_alerta_cerrada(self):
@@ -476,11 +479,12 @@ class RevisarEndpointTests(RevisionBase):
 
     def test_orden_de_las_verificaciones(self):
         # Método antes que funcionario.
-        with self.settings(FUNCIONARIO_REVISOR_PRUEBA_EMAIL=""):
-            self._assert_error(self.client.get(self._url()), 405, "metodo_no_permitido")
-            # Funcionario antes que existencia.
-            self._assert_error(self.client.post(self._url(999999)), 401, "sin_funcionario")
+        self.client.logout()
+        self._assert_error(self.client.get(self._url()), 405, "metodo_no_permitido")
+        # Funcionario antes que existencia.
+        self._assert_error(self.client.post(self._url(999999)), 401, "sin_funcionario")
         # Existencia antes que el cuerpo.
+        autenticar_funcionario(self.client, self.revisor)
         self._assert_error(self._post_json("{mal", alerta_id=999999), 404, "no_encontrada")
 
     def test_el_middleware_csrf_esta_activo(self):
@@ -488,6 +492,10 @@ class RevisarEndpointTests(RevisionBase):
         self.assertEqual(cliente.post(self._url()).status_code, 403)
         self.assertFalse(self._foto()["revisada"])
 
+    @override_settings(STORAGES={
+        "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+        "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
+    })
     def test_la_pagina_de_alertas_sigue_respondiendo(self):
         self.assertEqual(self.client.get("/alertas/").status_code, 200)
 

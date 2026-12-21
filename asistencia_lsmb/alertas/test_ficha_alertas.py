@@ -17,7 +17,8 @@ from alertas.services import alertas_service, ficha_alertas
 from alertas.services.alertas_service import AlertaError, puede_revisar
 from alertas.services.ficha_alertas import CERRADA, PENDIENTE, REVISADA, filas_alertas
 from alertas.templatetags import ficha_alertas as tag_ficha_alertas
-from alertas.test_revision_alertas import CORREO_REVISOR, RevisionBase, UN_DIA
+from alertas.test_revision_alertas import RevisionBase, UN_DIA
+from inicio.test_utils import autenticar_funcionario
 
 # El storage con manifest de producción no tiene entradas en el entorno de test.
 STORAGES_TEST = {
@@ -202,7 +203,7 @@ class FilasAlertasTests(FichaBase):
         self.assertEqual(consultas(), con_una)
 
 
-@override_settings(STORAGES=STORAGES_TEST, FUNCIONARIO_REVISOR_PRUEBA_EMAIL=CORREO_REVISOR)
+@override_settings(STORAGES=STORAGES_TEST)
 class FichaEnLaPaginaTests(FichaBase):
     def _ficha(self):
         respuesta = self.client.get(reverse("perfil_alumno", args=[self.alumno.pk]), {"tab": "alertas"})
@@ -231,18 +232,20 @@ class FichaEnLaPaginaTests(FichaBase):
     def test_carga_el_script_una_sola_vez(self):
         self.assertEqual(self._ficha().content.decode().count(SCRIPT), 1)
 
-    @override_settings(FUNCIONARIO_REVISOR_PRUEBA_EMAIL="")
-    def test_sin_funcionario_identificado_no_hay_boton_ni_script(self):
-        respuesta = self._ficha()
-        self.assertContains(respuesta, PENDIENTE_SISTEMA)
-        self.assertNotContains(respuesta, BOTON)
-        self.assertNotContains(respuesta, SCRIPT)
-        self.assertNotContains(respuesta, "revisionAlerta")
+    def test_sin_sesion_la_ficha_del_alumno_redirige_al_login(self):
+        self.client.logout()
+        ruta = reverse("perfil_alumno", args=[self.alumno.pk])
+        respuesta = self.client.get(ruta, {"tab": "alertas"})
+        self.assertRedirects(
+            respuesta,
+            f"/?next={ruta}%3Ftab%3Dalertas",
+            fetch_redirect_response=False,
+        )
 
     def test_sin_permiso_no_hay_boton(self):
         sin_permiso = self._funcionario(2, self.rol_sin_permiso)
-        with override_settings(FUNCIONARIO_REVISOR_PRUEBA_EMAIL=sin_permiso.email):
-            respuesta = self._ficha()
+        autenticar_funcionario(self.client, sin_permiso)
+        respuesta = self._ficha()
         self.assertContains(respuesta, PENDIENTE_SISTEMA)
         self.assertNotContains(respuesta, BOTON)
         self.assertNotContains(respuesta, SCRIPT)
@@ -250,8 +253,8 @@ class FichaEnLaPaginaTests(FichaBase):
     def test_curso_fuera_de_alcance_no_hay_boton(self):
         otro = self._funcionario(2, self.rol_seleccionados)
         FuncionarioCurso.objects.create(funcionario=otro, curso=self.otro_curso)
-        with override_settings(FUNCIONARIO_REVISOR_PRUEBA_EMAIL=otro.email):
-            respuesta = self._ficha()
+        autenticar_funcionario(self.client, otro)
+        respuesta = self._ficha()
         self.assertNotContains(respuesta, BOTON)
 
     def test_alerta_cerrada_muestra_el_motivo_sin_boton_ni_pendiente(self):
@@ -327,7 +330,7 @@ class FichaEnLaPaginaTests(FichaBase):
         self.assertIsNone(self.alerta.fecha_cierre)
 
 
-@override_settings(STORAGES=STORAGES_TEST, FUNCIONARIO_REVISOR_PRUEBA_EMAIL=CORREO_REVISOR)
+@override_settings(STORAGES=STORAGES_TEST)
 class FichaDelCursoTests(FichaBase):
     def _ficha(self, curso=None):
         respuesta = self.client.get(reverse("perfil_curso", args=[(curso or self.curso).pk]), {"tab": "alertas"})
@@ -372,19 +375,21 @@ class FichaDelCursoTests(FichaBase):
         self.assertContains(respuesta, "Citación al apoderado")
         self.assertNotContains(respuesta, BOTON)
 
-    @override_settings(FUNCIONARIO_REVISOR_PRUEBA_EMAIL="")
-    def test_sin_funcionario_identificado_se_ve_la_lista_sin_botones(self):
-        respuesta = self._ficha()
-        self.assertContains(respuesta, PENDIENTE_SISTEMA)
-        self.assertContains(respuesta, "Alumno 1")
-        self.assertNotContains(respuesta, BOTON)
-        self.assertNotContains(respuesta, SCRIPT)
+    def test_sin_sesion_la_ficha_del_curso_redirige_al_login(self):
+        self.client.logout()
+        ruta = reverse("perfil_curso", args=[self.curso.pk])
+        respuesta = self.client.get(ruta, {"tab": "alertas"})
+        self.assertRedirects(
+            respuesta,
+            f"/?next={ruta}%3Ftab%3Dalertas",
+            fetch_redirect_response=False,
+        )
 
     def test_funcionario_de_otro_curso_ve_la_lista_sin_botones(self):
         otro = self._funcionario(2, self.rol_seleccionados)
         FuncionarioCurso.objects.create(funcionario=otro, curso=self.otro_curso)
-        with override_settings(FUNCIONARIO_REVISOR_PRUEBA_EMAIL=otro.email):
-            respuesta = self._ficha()
+        autenticar_funcionario(self.client, otro)
+        respuesta = self._ficha()
         self.assertContains(respuesta, PENDIENTE_SISTEMA)
         self.assertNotContains(respuesta, BOTON)
 
