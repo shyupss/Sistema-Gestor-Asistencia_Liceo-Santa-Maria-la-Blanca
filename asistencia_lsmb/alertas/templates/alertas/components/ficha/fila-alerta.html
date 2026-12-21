@@ -1,0 +1,88 @@
+{% comment %}
+    Una alerta en la ficha del alumno o del curso (en la del curso, `mostrar_alumno` agrega el alumno con link a su ficha).
+    `fila` viene de alertas/services/ficha_alertas.py.
+    Situaciones: pendiente (vigente, sin revisar), revisada (vigente, revisada) y cerrada (puede haberse revisado antes).
+    Si `fila.puede_revisar`, la fila es un componente Alpine (`revisionAlerta`, alertas/js/revision_alerta.js): el botón abre un
+    cuadro con la nota opcional y, al confirmar, la fila pasa a "Revisada por …" sin recargar. Sin eso, la fila es solo lectura.
+{% endcomment %}
+<article class="rounded-lg border border-gris-claro p-4" data-alerta-id="{{ fila.id }}"
+    {% if fila.puede_revisar %}x-data="revisionAlerta({ url: '{% url 'alerta_revisar' fila.id %}', csrf: '{{ csrf }}', notaMaxima: {{ nota_maxima }} })"{% endif %}>
+    <div class="flex items-center justify-between gap-2">
+        <div class="flex flex-wrap items-center gap-2">
+            <p class="font-semibold text-negro-texto">{{ fila.estado }}</p>
+            {% if fila.vigente %}
+            <span class="rounded-full bg-azul-claro px-2 py-0.5 text-xs font-medium text-azul">Vigente</span>
+            {% else %}
+            <span class="rounded-full bg-gris-ultraclaro px-2 py-0.5 text-xs font-medium text-gris-texto">Cerrada</span>
+            {% endif %}
+        </div>
+        <span class="text-xs text-gris-texto">{{ fila.fecha_creacion|date:'d/m/Y H:i' }}</span>
+    </div>
+    {% if mostrar_alumno %}
+    <p class="mt-1 text-sm text-gris-texto">
+        Alumno:
+        <a href="{% url 'perfil_alumno' fila.alumno_id %}?tab=alertas{% if volver %}&next={{ volver|urlencode }}{% endif %}"
+            data-alumno-de-la-alerta="{{ fila.alumno_id }}" class="font-medium text-azul hover:underline">{{ fila.alumno_nombre }}</a>
+    </p>
+    {% endif %}
+
+    {% if fila.situacion == 'pendiente' %}
+        {% if fila.puede_revisar %}
+        <p class="mt-1 text-sm text-gris-texto" x-show="!revisada">Pendiente de revisión · Sistema</p>
+
+        {# Resultado: se muestra al confirmar la revisión (los datos los devuelve el servidor) #}
+        <div x-show="revisada" x-cloak x-ref="resultado" tabindex="-1" role="status" class="mt-1 text-sm text-gris-texto focus:outline-none">
+            <p>Revisada por <span class="font-medium text-negro-texto" x-text="revisadaPor"></span> · <span x-text="fechaRevision"></span></p>
+            <p x-show="notaGuardada" x-cloak x-text="notaGuardada" class="mt-1 whitespace-pre-line text-negro-texto"></p>
+        </div>
+
+        <div x-show="!revisada" class="mt-3">
+            <button type="button" x-ref="abrir" x-show="!abierta" @click="abrir()"
+                :aria-expanded="abierta.toString()" aria-controls="revision-{{ fila.id }}"
+                class="inline-flex items-center gap-1.5 rounded-lg border border-azul px-3 py-1.5 text-sm font-semibold text-azul transition-colors hover:bg-azul-claro focus:outline-none focus:ring-2 focus:ring-azul/40">
+                <i data-lucide="check" class="h-4 w-4"></i>
+                Marcar como revisada
+            </button>
+
+            <div id="revision-{{ fila.id }}" x-show="abierta" x-cloak @keydown.escape.stop="cancelar()" class="space-y-2">
+                <label for="nota-{{ fila.id }}" class="block text-sm font-medium text-negro-texto">
+                    Nota
+                    <span class="text-xs font-normal text-gris-texto">(opcional)</span>
+                </label>
+                <textarea id="nota-{{ fila.id }}" x-ref="nota" x-model="nota" :maxlength="notaMaxima" rows="3"
+                    placeholder="Ej. Se conversó con el apoderado y se acordó un plan de seguimiento."
+                    class="w-full resize-none rounded-lg border border-gris-iconos px-3 py-2.5 text-sm text-negro-texto placeholder:text-gris-iconos focus:border-azul focus:outline-none focus:ring-1 focus:ring-azul"></textarea>
+                <p class="text-right text-xs text-gris-texto" x-text="nota.length + '/' + notaMaxima"></p>
+                <p x-show="error" x-cloak x-text="error" role="alert" class="text-sm text-rojo"></p>
+                <div class="flex flex-wrap gap-2">
+                    <button type="button" @click="confirmar()" :disabled="enviando || bloqueada"
+                        class="inline-flex items-center rounded-lg bg-azul px-4 py-2 text-sm font-semibold text-blanco transition-colors hover:bg-azul-oscuro disabled:cursor-not-allowed disabled:opacity-60">
+                        <span x-text="enviando ? 'Guardando…' : 'Confirmar revisión'">Confirmar revisión</span>
+                    </button>
+                    <button type="button" @click="cancelar()" :disabled="enviando"
+                        class="inline-flex items-center rounded-lg border border-gris-iconos px-4 py-2 text-sm font-medium text-negro-texto transition-colors hover:bg-gris-ultraclaro disabled:opacity-60">
+                        Cancelar
+                    </button>
+                </div>
+            </div>
+        </div>
+        {% else %}
+        <p class="mt-1 text-sm text-gris-texto">Pendiente de revisión · Sistema</p>
+        {% endif %}
+    {% endif %}
+
+    {% if fila.revisada %}
+    <p class="mt-1 text-sm text-gris-texto">
+        Revisada{% if fila.revisada_por %} por <span class="font-medium text-negro-texto">{{ fila.revisada_por }}</span>{% endif %}{% if fila.fecha_revision %} · {{ fila.fecha_revision|date:'d/m/Y H:i' }}{% endif %}
+    </p>
+    {% if fila.nota %}
+    <p class="mt-1 whitespace-pre-line text-sm text-negro-texto">{{ fila.nota }}</p>
+    {% endif %}
+    {% endif %}
+
+    {% if fila.situacion == 'cerrada' %}
+    <p class="mt-1 text-sm text-gris-texto">
+        Cerrada{% if fila.motivo_cierre %} · {{ fila.motivo_cierre }}{% endif %}{% if fila.fecha_cierre %} · {{ fila.fecha_cierre|date:'d/m/Y H:i' }}{% endif %}
+    </p>
+    {% endif %}
+</article>

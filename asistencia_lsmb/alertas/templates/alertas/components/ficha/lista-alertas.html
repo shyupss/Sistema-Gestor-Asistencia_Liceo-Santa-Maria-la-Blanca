@@ -1,0 +1,17 @@
+{% load static %}
+{% comment %}
+    Lista de alertas de las fichas del alumno y del curso (la arma el tag `lista_alertas_ficha`, ver templatetags/ficha_alertas.py).
+    Contexto: filas (una por alerta), hay_revisables, nota_maxima, csrf, mostrar_alumno (ficha del curso) y volver.
+    El JS de la revisión solo se carga si hay alguna alerta que el funcionario pueda revisar. Es un <script> normal, antes de que
+    arranque Alpine (defer en base.html), como el de la campana.
+{% endcomment %}
+<div class="space-y-3">
+    {% for fila in filas %}
+    {% include 'alertas/components/ficha/fila-alerta.html' %}
+    {% empty %}
+    <p class="text-sm text-gris-texto">No hay alertas registradas.</p>
+    {% endfor %}
+</div>
+{% if hay_revisables %}
+<script src="{% static 'alertas/js/revision_alerta.js' %}"></script>
+{% endif %}

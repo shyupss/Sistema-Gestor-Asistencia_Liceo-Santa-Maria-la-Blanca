@@ -224,6 +224,46 @@ def _normalizar_nota(nota):
     return nota or None
 
 
+def _verificar_acceso(alerta, funcionario, hoy, memo=None):
+    """Permiso (SinPermiso) y alcance por curso (FueraDeAlcance) para revisar la alerta.
+
+    Es la regla de acceso que comparten marcar_revisada y puede_revisar.
+    `memo` (un dict) guarda lo que depende solo del funcionario (el permiso y los cursos de
+    su alcance por período) para no repetir esas consultas al evaluar muchas alertas seguidas
+    con el mismo funcionario. Sin `memo` se consulta todo en cada llamada.
+    """
+    memo = {} if memo is None else memo
+    if "permiso" not in memo:
+        memo["permiso"] = tiene_permiso(funcionario, PERMISO_REVISAR_ALERTAS)
+    if not memo["permiso"]:
+        raise SinPermiso("El funcionario no tiene permiso para revisar alertas.")
+    curso = curso_del_alumno_en_periodo(alerta.alumno_id, alerta.periodo_id, hoy)
+    clave = ("alcance", alerta.periodo_id)
+    if clave not in memo:
+        memo[clave] = set(cursos_en_alcance(funcionario, alerta.periodo_id).values_list("pk", flat=True))
+    if curso is None or curso.pk not in memo[clave]:
+        raise FueraDeAlcance("El curso del alumno no está en el alcance del funcionario.")
+
+
+def puede_revisar(alerta, funcionario, ahora=None, memo=None):
+    """True si `funcionario` podría revisar la alerta ahora, sin escribir nada.
+
+    Exige que la alerta esté vigente y sin revisar (según la instancia recibida) y que
+    el funcionario tenga el permiso y el curso del alumno en su alcance, la misma regla
+    de acceso de marcar_revisada. Sirve para decidir si se ofrece el botón de revisar;
+    el servicio vuelve a verificar todo al revisar, con la alerta bloqueada.
+    `funcionario` None (nadie identificado) devuelve False. `memo`: ver _verificar_acceso;
+    quien lo pase debe usarlo solo con el mismo funcionario y dentro de la misma petición.
+    """
+    if funcionario is None or alerta.fecha_cierre is not None or alerta.revisada:
+        return False
+    try:
+        _verificar_acceso(alerta, funcionario, timezone.localdate(ahora or timezone.now()), memo)
+    except AlertaError:
+        return False
+    return True
+
+
 def marcar_revisada(alerta, funcionario, nota=None, ahora=None):
     """Marca la alerta como revisada por `funcionario` y devuelve la alerta actualizada.
 
@@ -237,11 +277,7 @@ def marcar_revisada(alerta, funcionario, nota=None, ahora=None):
     """
     ahora = ahora or timezone.now()
     hoy = timezone.localdate(ahora)
-    if not tiene_permiso(funcionario, PERMISO_REVISAR_ALERTAS):
-        raise SinPermiso("El funcionario no tiene permiso para revisar alertas.")
-    curso = curso_del_alumno_en_periodo(alerta.alumno_id, alerta.periodo_id, hoy)
-    if curso is None or not cursos_en_alcance(funcionario, alerta.periodo_id).filter(pk=curso.pk).exists():
-        raise FueraDeAlcance("El curso del alumno no está en el alcance del funcionario.")
+    _verificar_acceso(alerta, funcionario, hoy)
     nota = _normalizar_nota(nota)
 
     with transaction.atomic():
