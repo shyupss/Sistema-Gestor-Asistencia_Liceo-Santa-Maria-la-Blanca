@@ -27,7 +27,6 @@
         style="display: none;">
 
         {% include 'components/base/navbar-mobile-secondary-button.html' with url_name='justificaciones' icon='pen-line' label='Justificaciones' %}
-        {% include 'components/base/navbar-mobile-secondary-button.html' with url_name='reportes' icon='file-text' label='Reportes' %}
         {% include 'components/base/navbar-mobile-secondary-button.html' with url_name='alumnos' icon='users' label='Estudiantes' %}
         {% include 'components/base/navbar-mobile-secondary-button.html' with url_name='cursos' icon='book-open' label='Cursos' %}
         {% include 'components/base/navbar-mobile-secondary-button.html' with url_name='administracion' icon='settings' label='Administración' %}
@@ -53,13 +52,16 @@
             </div>
         </div>
 
-        <div class="flex items-center justify-between max-w-md mx-auto px-4 py-2">
+        <div class="flex items-center max-w-md mx-auto px-4 py-2">
 
-            {% include 'components/base/navbar-mobile-main-button.html' with url_name='home' icon='house' label='Inicio' %}
-            {% include 'components/base/navbar-mobile-main-button.html' with url_name='asistencia' icon='calendar' label='Asistencia' %}
+            <!-- Grupo izquierdo -->
+            <div class="flex flex-1 basis-0 min-w-0 items-center justify-around">
+                {% include 'components/base/navbar-mobile-main-button.html' with url_name='monitoreo' icon='chart-column' label='Monitoreo' %}
+                {% include 'components/base/navbar-mobile-main-button.html' with url_name='alertas' icon='triangle-alert' label='Alertas' %}
+            </div>
 
-            <!-- Botón + central -->
-            <div class="relative flex flex-col items-center" style="margin-top: -1.75rem;">
+            <!-- Botón + central (ancho fijo, siempre centrado) -->
+            <div class="relative flex flex-col items-center shrink-0 w-16" style="margin-top: -1.75rem;">
 
                 <button
                     @click="open = !open"
@@ -74,8 +76,11 @@
                 <span class="text-[11px] font-medium text-gris-texto mt-1">Más</span>
             </div>
 
-            {% include 'components/base/navbar-mobile-main-button.html' with url_name='monitoreo' icon='chart-column' label='Monitoreo' %}
-            {% include 'components/base/navbar-mobile-main-button.html' with url_name='alertas' icon='triangle-alert' label='Alertas' %}
+            <!-- Grupo derecho -->
+            <div class="flex flex-1 basis-0 min-w-0 items-center justify-around">
+                {% include 'components/base/navbar-mobile-main-button.html' with url_name='asistencia' icon='calendar' label='Asistencia' %}
+                {% include 'components/base/navbar-mobile-main-button.html' with url_name='reportes' icon='file-text' label='Reportes' %}
+            </div>
 
         </div>
     </div>
