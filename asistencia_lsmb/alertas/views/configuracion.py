@@ -1,66 +1,92 @@
+"""Página de configuración de alertas (H15) y su guardado.
+
+GET  /alertas/configuracion             la página, con la configuración real en `datos_config`.
+POST /alertas/configuracion/guardar/    guarda toda la configuración; el contrato está en
+                                        claude/CONTRATO_ALERTAS_CONFIG.md y la lógica en
+                                        alertas/services/configuracion_service.py.
+
+Los dos exigen el permiso "configurar_umbrales". Autenticación: hasta que exista el login, el funcionario sale de
+FUNCIONARIO_REVISOR_PRUEBA_EMAIL (ver alertas/services/identidad.py); para entrar a esta página, su rol debe tener
+ese permiso.
+"""
+import json
+
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import render
 from django.urls import reverse
+from django.views.decorators.csrf import ensure_csrf_cookie
 
-# --------------------------------------------------------------------
-# BLOQUE DE PRUEBAS
-# TODO(backend): reemplazar todo este bloque por datos reales.
-# Hoy el modelo NO tiene: período de envío, destinatarios generales,
-# "notificar a" por funcionario ni las opciones mensuales "primer/último
-# día hábil" (ConfigGeneral solo guarda modo, día de la semana y día del mes).
-# --------------------------------------------------------------------
-
-# Catálogos de solo lectura (chips y menús).
-# TODO(backend): roles y funcionarios activos desde la BD.
-CATALOGO_PRUEBA = {
-    "roles": [
-        {"id": 1, "nombre": "Inspectoría"},
-        {"id": 2, "nombre": "Director general"},
-        {"id": 3, "nombre": "Profesor/a jefe"},
-    ],
-    "funcionarios": [
-        {"id": 1, "nombre": "Juan Pablo Díaz Caroca", "cargo": "Director general"},
-        {"id": 2, "nombre": "María González Rojas", "cargo": "Inspectora"},
-    ],
-}
-
-# Lo que se edita y se guarda. Roles y funcionarios van como ids del catálogo.
-# `color` es el nombre de la familia de la paleta (igual que Estado.color).
-CONFIG_PRUEBA = {
-    "periodo": {"desde": "2026-03-01", "hasta": "2026-12-01"},  # ISO (AAAA-MM-DD)
-    "destinatarios": {
-        "roles": [1, 2],
-        "funcionarios": [1],
-        "correos": ["direccion@lsmb.cl"],
-    },
-    "frecuencia": {
-        "modo": "semanal",             # "diario" | "semanal" | "mensual"
-        "dia_semana": 1,               # 1 = lunes ... 5 = viernes (solo semanal)
-        "mensual_tipo": "primer_habil",  # "primer_habil" | "ultimo_habil" | "dia_mes" (solo mensual)
-        "dia_mes": 1,                  # 1-31, 31 = último día de cada mes (solo mensual con "dia_mes")
-    },
-    "meta": 85,
-    "niveles": [
-        {"id": 1, "nombre": "Crítico", "desde": 0, "color": "rojo", "emite_alerta": True,
-         "notificar": {"roles": [1, 2], "funcionarios": []}},
-        {"id": 2, "nombre": "Atención", "desde": 75, "color": "amarillo", "emite_alerta": True,
-         "notificar": {"roles": [3], "funcionarios": []}},
-        {"id": 3, "nombre": "Adecuado", "desde": 85, "color": "azul", "emite_alerta": False,
-         "notificar": {"roles": [], "funcionarios": []}},
-        {"id": 4, "nombre": "Óptimo", "desde": 95, "color": "verde", "emite_alerta": False,
-         "notificar": {"roles": [], "funcionarios": []}},
-    ],
-}
-
-# --------------------------------------------------------------------
+from alertas.services.configuracion_service import (
+    ConfigInvalida,
+    NivelEnUso,
+    datos_config,
+    guardar_config,
+    puede_configurar,
+)
+from alertas.services.identidad import funcionario_actual
 
 
+@ensure_csrf_cookie
 def pagina_configuracion(request):
-    # TODO(backend): cargar la configuración guardada (ConfigGeneral, Estado, roles, funcionarios).
+    # La página no tiene <form> ni {% csrf_token %}: el guardado lee la cookie csrftoken, así que hay que sembrarla.
+    if not puede_configurar(funcionario_actual(request)):
+        return HttpResponse(
+            "No tienes permiso para ver esta configuración.", status=403, content_type="text/plain; charset=utf-8",
+        )
     contexto = {
         "page_title": "Configuración de alertas",
         "volver_url": reverse("alertas"),
         "volver_label": "alertas",
         "nav_activa": "alertas",  # resalta "Alertas" en la navbar (ver navbar-*-button.html)
-        "datos_config": {"config": CONFIG_PRUEBA, "catalogo": CATALOGO_PRUEBA},
+        "datos_config": datos_config(),
     }
     return render(request, "alertas/configuracion.html", contexto)
+
+
+def _error(status, codigo, **extra):
+    return JsonResponse({"ok": False, "error": codigo, **extra}, status=status)
+
+
+def _leer_config(request):
+    """El cuerpo JSON de la petición, que debe ser un objeto; ValueError si no lo es o viene mal formado."""
+    if request.content_type != "application/json":
+        raise ValueError("El cuerpo debe ser application/json.")
+    datos = json.loads(request.body)  # JSONDecodeError y UnicodeDecodeError son ValueError
+    if not isinstance(datos, dict):
+        raise ValueError("El cuerpo JSON debe ser un objeto.")
+    return datos
+
+
+def guardar_configuracion(request):
+    """POST /alertas/configuracion/guardar/: guarda la configuración completa (la misma forma que `config`).
+
+    Todas las respuestas son JSON:
+    - 200 {"ok": true, "config": {...}}  la configuración tal como quedó guardada (con los ids reales)
+    - 405 "metodo_no_permitido" (solo POST), 401 "sin_funcionario", 403 "sin_permiso"
+    - 400 "solicitud_invalida" (no es JSON, está mal formado o no es un objeto)
+    - 400 "datos_invalidos" con "detalle": {"campo", "mensaje"}
+    - 409 "nivel_en_uso" con "detalle": {"niveles": [{"id", "nombre"}]}
+    Las verificaciones van en ese orden: método, funcionario, permiso, cuerpo, validación y guardado.
+
+    CSRF: el middleware está activo, así que el fetch debe enviar la cabecera X-CSRFToken (cookie csrftoken).
+    """
+    if request.method != "POST":
+        respuesta = _error(405, "metodo_no_permitido")
+        respuesta["Allow"] = "POST"
+        return respuesta
+    funcionario = funcionario_actual(request)
+    if funcionario is None:
+        return _error(401, "sin_funcionario")
+    if not puede_configurar(funcionario):
+        return _error(403, "sin_permiso")
+    try:
+        datos = _leer_config(request)
+    except ValueError:
+        return _error(400, "solicitud_invalida")
+    try:
+        config = guardar_config(datos)
+    except ConfigInvalida as exc:
+        return _error(400, "datos_invalidos", detalle={"campo": exc.campo, "mensaje": exc.mensaje})
+    except NivelEnUso as exc:
+        return _error(409, "nivel_en_uso", detalle={"niveles": exc.niveles})
+    return JsonResponse({"ok": True, "config": config})

@@ -5,19 +5,8 @@ from django.db.models import Count, Q
 from alertas.models import Estado
 from alertas.models import EstadoAlumno, HistorialEstadoAlumno
 from alertas.services.alertas_service import sincronizar_alerta
+from alertas.services.niveles import clasificar_asistencia  # noqa: F401 (se sigue importando desde aquí)
 from asistencia.models import Asistencia_Alumnos, Justificaciones
-
-
-def clasificar_asistencia(porcentaje, estados):
-    estados = sorted(estados, key=lambda e: e.umbral_minimo, reverse=True)
-    return next(
-        (
-            estado
-            for estado in estados
-            if porcentaje >= estado.umbral_minimo
-        ),
-        estados[-1] if estados else None,
-    )
 
 
 def preparar_cursos(cursos):

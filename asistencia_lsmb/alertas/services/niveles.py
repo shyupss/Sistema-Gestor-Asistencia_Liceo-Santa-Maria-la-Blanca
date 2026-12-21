@@ -28,3 +28,21 @@ def nivel_alerta(estado, umbral_critico):
     if umbral_critico is not None and estado.umbral_minimo <= umbral_critico:
         return "critico"
     return "atencion"
+
+
+def clasificar_asistencia(porcentaje, estados):
+    """Estado que le corresponde a `porcentaje`: el de mayor umbral_minimo que no lo supera.
+
+    Si el porcentaje queda bajo todos los umbrales devuelve el de menor umbral, y sin estados devuelve None.
+    `estados` puede venir en cualquier orden. Vive aquí (y no en asistencia) porque la usan tanto el registro de
+    asistencia como la reclasificación de alumnos al cambiar los niveles (alertas no puede importar de asistencia).
+    """
+    estados = sorted(estados, key=lambda e: e.umbral_minimo, reverse=True)
+    return next(
+        (
+            estado
+            for estado in estados
+            if porcentaje >= estado.umbral_minimo
+        ),
+        estados[-1] if estados else None,
+    )
