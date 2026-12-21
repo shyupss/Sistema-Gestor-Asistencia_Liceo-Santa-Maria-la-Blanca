@@ -34,6 +34,7 @@ class AlumnoResumen:
     nivel: str  # "critico" o "atencion"
     porcentaje: float | None
     fecha_alerta: datetime.date  # fecha local de Alerta.fecha_creacion
+    color: str = "gris"  # Estado.color: familia de la paleta
 
 
 @dataclass(frozen=True)
@@ -63,6 +64,7 @@ def _alumno(alerta):
         nivel=alerta.nivel,
         porcentaje=None if porcentaje is None else float(porcentaje),
         fecha_alerta=timezone.localdate(alerta.fecha_creacion),
+        color=alerta.estado.color,
     )
 
 

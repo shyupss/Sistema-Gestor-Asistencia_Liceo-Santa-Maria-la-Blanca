@@ -12,6 +12,7 @@ from alertas.services.envio_alertas import (
     ENVIADO,
     FALLIDO,
     SIN_CORREO,
+    destino_prueba,
     enviar_resumenes,
     renderizar_correo,
 )
@@ -25,7 +26,9 @@ class Command(BaseCommand):
         "Envía a cada destinatario el correo con sus alertas sin revisar. Exige exactamente "
         "un modo: --dry-run (muestra los correos sin enviar ni registrar), --to CORREO "
         "(todo a esa dirección, sin registrar) o --enviar (envío real con registro en "
-        "Notificacion). Aún no evita envíos repetidos."
+        "Notificacion). Este comando envía siempre; el envío automático (tarea programada) "
+        "no repite a quien ya recibió uno desde el último envío programado, y cuenta "
+        "también los envíos reales hechos aquí."
     )
 
     def add_arguments(self, parser):
@@ -63,6 +66,8 @@ class Command(BaseCommand):
             modo = f"prueba: todos los correos a {destino}, sin registrar"
         else:
             modo = "envío real, con registro"
+            if destino_prueba():
+                modo += f"; todo se redirige a {destino_prueba()} (NOTIFICACIONES_DESTINO_PRUEBA)"
         self.stdout.write(f"Resúmenes de alertas al {hoy:%d/%m/%Y} ({modo}).")
         if periodo_actual(hoy) is None:
             self.stdout.write(f"No hay período académico para el año {hoy.year}.")

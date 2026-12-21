@@ -1,7 +1,12 @@
 """Correo de alertas: arma el mensaje desde un ResumenDestinatario, lo envía y registra la Notificacion.
 
-Todavía no hay programación automática ni protección contra envíos repetidos
-(paso 4): cada llamada envía.
+Aquí cada llamada envía: la programación y la protección contra envíos repetidos
+están en envio_programado.py, que usa estas funciones y los registros de Notificacion.
+
+Con NOTIFICACIONES_MODO_PRUEBA el correo lleva al inicio un aviso con el funcionario
+al que le correspondería y su asunto lleva el rol. Con NOTIFICACIONES_DESTINO_PRUEBA todos
+los correos salen a esa dirección en vez de a la del funcionario (e implica el modo de
+prueba). En ambos casos el registro de la Notificacion no cambia.
 """
 import logging
 from dataclasses import dataclass
@@ -14,8 +19,9 @@ from django.urls import NoReverseMatch, reverse
 from django.utils import timezone
 
 from alertas.models import Funcionario, Notificacion, NotificacionCurso
-from alertas.queries.destinatario_queries import funcionarios_con_permiso
+from alertas.queries.destinatario_queries import funcionarios_con_permiso, nombre_del_rol
 from alertas.services.alertas_service import PERMISO_REVISAR_ALERTAS
+from alertas.services.colores_nivel import tonos_correo
 from alertas.services.formato import formatear_nivel, formatear_porcentaje
 from alertas.services.resumen_alertas import construir_resumenes
 
@@ -25,6 +31,8 @@ ENVIADO = "enviado"
 FALLIDO = "fallido"
 SIN_CORREO = "sin_correo"
 SIN_CONTENIDO = "sin_contenido"
+
+SIN_ROL = "sin rol"
 
 CANAL = "email"
 # Pantalla donde se ven las alertas (alertas/urls.py). Si no existe, el link va a la raíz.
@@ -71,7 +79,26 @@ def link_al_sistema():
     return base + ruta
 
 
-def _contexto(resumen, asunto):
+def destino_prueba():
+    """NOTIFICACIONES_DESTINO_PRUEBA sin espacios; "" si no hay redirección de pruebas."""
+    return (getattr(settings, "NOTIFICACIONES_DESTINO_PRUEBA", "") or "").strip()
+
+
+def _aviso_prueba(funcionario):
+    """Datos del aviso del modo de prueba (a quién le correspondería el correo); None si está apagado.
+
+    Se enciende con NOTIFICACIONES_MODO_PRUEBA o con NOTIFICACIONES_DESTINO_PRUEBA.
+    """
+    if not (getattr(settings, "NOTIFICACIONES_MODO_PRUEBA", False) or destino_prueba()):
+        return None
+    return {
+        "nombre": funcionario.nombre,
+        "rol": " ".join(nombre_del_rol(funcionario).split()) or SIN_ROL,
+        "correo": (funcionario.email or "").strip(),
+    }
+
+
+def _contexto(resumen, asunto, aviso_prueba=None):
     alumnos = _cantidad(resumen.total_alumnos, "alumno", "alumnos")
     cursos = _cantidad(resumen.total_cursos, "curso", "cursos")
     return {
@@ -87,9 +114,9 @@ def _contexto(resumen, asunto):
                         "nombre": alumno.nombre,
                         "estado": alumno.estado,
                         "nivel": formatear_nivel(alumno.nivel),
-                        "critico": alumno.nivel == "critico",
                         "porcentaje": formatear_porcentaje(alumno.porcentaje),
                         "fecha": alumno.fecha_alerta.strftime("%d/%m/%Y"),
+                        "tonos": tonos_correo(alumno.color),
                     }
                     for alumno in curso.alumnos
                 ],
@@ -98,6 +125,7 @@ def _contexto(resumen, asunto):
             for curso in resumen.cursos
         ],
         "link": link_al_sistema(),
+        "aviso_prueba": aviso_prueba,
     }
 
 
@@ -105,14 +133,18 @@ def renderizar_correo(resumen):
     """Asunto, texto plano y HTML del correo de un ResumenDestinatario.
 
     El asunto no lleva nombres de alumnos. El HTML se renderiza con autoescape;
-    el texto plano, sin escapar.
+    el texto plano, sin escapar. En modo de prueba, el asunto lleva el rol del
+    funcionario y el cuerpo un aviso al inicio.
     """
     asunto = (
         "Alertas de asistencia: "
         f"{_cantidad(resumen.total_alumnos, 'alumno', 'alumnos')} en "
         f"{_cantidad(resumen.total_cursos, 'curso', 'cursos')}"
     )
-    contexto = _contexto(resumen, asunto)
+    aviso = _aviso_prueba(resumen.funcionario)
+    if aviso:
+        asunto = f"[PRUEBA: {aviso['rol']}] {asunto}"
+    contexto = _contexto(resumen, asunto, aviso)
     return CorreoRenderizado(
         asunto=asunto,
         texto=render_to_string(TEMPLATE_TEXTO, contexto),
@@ -135,7 +167,9 @@ def enviar_resumen(resumen, ahora=None, destino=None):
     """Envía el correo del resumen y, si sale bien y no hay `destino`, registra la Notificacion.
 
     Con `destino`, el correo va a esa dirección con el prefijo "[PRUEBA para
-    <correo real>]" y no se registra nada. Devuelve ENVIADO, FALLIDO o SIN_CORREO.
+    <correo real>]" y no se registra nada. Sin `destino`, NOTIFICACIONES_DESTINO_PRUEBA
+    redirige el correo a esa dirección, pero se registra igual (es el envío normal).
+    Devuelve ENVIADO, FALLIDO o SIN_CORREO.
     """
     funcionario = resumen.funcionario
     correo_real = (funcionario.email or "").strip()
@@ -143,6 +177,9 @@ def enviar_resumen(resumen, ahora=None, destino=None):
     if not para:
         logger.warning("El funcionario %s no tiene correo: no se envía su resumen de alertas.", funcionario.pk)
         return SIN_CORREO
+
+    if not (destino or "").strip():
+        para = destino_prueba() or para  # redirección de pruebas
 
     correo = renderizar_correo(resumen)
     asunto = correo.asunto

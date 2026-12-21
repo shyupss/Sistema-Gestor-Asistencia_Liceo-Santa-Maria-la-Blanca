@@ -137,7 +137,7 @@ class Rol(models.Model):
 
     nombre = models.CharField(max_length=50, unique=True)
     descripcion = models.CharField(max_length=255, blank=True)
-    # True: recibe las notificaciones de todos los cursos marcados (asistente social).
+    # True: recibe las notificaciones de todos los cursos marcados (trabajadora social).
     recibe_todos_los_cursos_marcados = models.BooleanField(default=False)
     alcance = models.CharField(max_length=20, choices=ALCANCES, default=ALCANCE_SELECCIONADOS)
 
@@ -219,8 +219,9 @@ class NotificacionCurso(models.Model):
 class ConfigGeneral(models.Model):
     """Configuración global del sistema: existe una sola fila (id=1).
 
-    Cuándo se envían las notificaciones, según `modo` (siempre a `hora_envio`).
-    Aquí solo se documenta; el envío todavía no está implementado:
+    Cuándo se envían las notificaciones, según `modo` (siempre a `hora_envio`, hora
+    de Chile). Lo calcula services/programacion_envio.py y lo ejecuta, cada pocos
+    minutos, la tarea alertas.tasks.enviar_resumenes_programados:
     - diario: cada día hábil. Si el día no es hábil, se salta (no se pospone).
     - semanal: el día de la semana `dia_semana_envio`. Si no es hábil, pasa al
       siguiente día hábil.
@@ -286,6 +287,25 @@ class ConfigGeneral(models.Model):
 
     def __str__(self):
         return 'Configuración general'
+
+
+class EnvioProgramado(models.Model):
+    """Un envío automático de resúmenes ya tomado por la tarea programada.
+
+    Una fila por momento programado (el que calcula ConfigGeneral): impide que se
+    envíe dos veces y deja constancia de lo ocurrido. `fin` nulo significa que está
+    en curso o que tuvo fallos y se reintentará. `enviados` suma todos los intentos;
+    `fallidos` es el resultado del último.
+    """
+    fecha_programada = models.DateTimeField(unique=True)
+    inicio = models.DateTimeField()  # del último intento
+    fin = models.DateTimeField(null=True, blank=True)
+    intentos = models.PositiveSmallIntegerField(default=1)
+    enviados = models.PositiveIntegerField(default=0)
+    fallidos = models.PositiveIntegerField(default=0)
+
+    def __str__(self):
+        return f"Envío programado del {self.fecha_programada:%d/%m/%Y %H:%M}"
 
 
 class Cuenta(models.Model):

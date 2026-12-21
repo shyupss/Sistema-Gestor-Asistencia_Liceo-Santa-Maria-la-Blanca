@@ -43,7 +43,7 @@ NIVELES_ESTADO = (
 # rol -> (alcance, recibe_todos_los_cursos_marcados, cargo, funcionarios de prueba),
 # en el orden en que se asignan los RUT.
 ROLES = {
-    "Asistente social": ("todos", True, "Asistente social", 3),
+    "Trabajadora social": ("todos", True, "Trabajadora social", 3),
     "Rector": ("todos", False, "Rector", 3),
     "Inspector general": ("todos", False, "Inspector general", 3),
     "Inspector": ("seleccionados", False, "Inspector", 3),
@@ -56,7 +56,7 @@ CODIGOS_PERMISOS = {
     "configurar_umbrales",
 }
 PERMISOS_POR_ROL = {
-    "Asistente social": {"revisar_alertas", "ver_monitoreo", "gestionar_justificaciones"},
+    "Trabajadora social": {"revisar_alertas", "ver_monitoreo", "gestionar_justificaciones"},
     "Rector": {"revisar_alertas", "ver_monitoreo", "configurar_umbrales"},
     "Inspector general": {
         "revisar_alertas", "ver_monitoreo", "gestionar_justificaciones", "cargar_datos",
@@ -67,7 +67,7 @@ PERMISOS_POR_ROL = {
 }
 # Con los 4 niveles por defecto: más grave = Crítico; no ideales = Atención y Crítico.
 ESTADOS_POR_ROL = {
-    "Asistente social": set(),
+    "Trabajadora social": set(),
     "Rector": {"Crítico"},
     "Inspector general": {"Crítico"},
     "Inspector": {"Atención", "Crítico"},
@@ -145,6 +145,7 @@ def _mensajes(respuesta):
     return [(m.level_tag, str(m)) for m in get_messages(respuesta.wsgi_request)]
 
 
+@override_settings(CORREO_BASE_PRUEBA="")
 class ServicioAmbientePruebaTests(TestCase):
     def setUp(self):
         _vaciar()
@@ -210,7 +211,7 @@ class ServicioAmbientePruebaTests(TestCase):
         self.assertEqual(Rol.objects.count(), 6)
         self.assertEqual(
             set(Cargo.objects.values_list("nombre", flat=True)),
-            {"Asistente social", "Rector", "Inspector general", "Inspector", "Profesor"},
+            {"Trabajadora social", "Rector", "Inspector general", "Inspector", "Profesor"},
         )
         self.assertEqual(Funcionario.objects.count(), 29)
         self.assertEqual(Cuenta.objects.count(), 29)
@@ -233,7 +234,7 @@ class ServicioAmbientePruebaTests(TestCase):
         preparar_ambiente_prueba()
         correos = set(Funcionario.objects.values_list("email", flat=True))
         for correo in (
-            "asistencia+asistentesocial1@lsmb.cl", "asistencia+inspectorgeneral3@lsmb.cl",
+            "asistencia+trabajadorasocial1@lsmb.cl", "asistencia+inspectorgeneral3@lsmb.cl",
             "asistencia+profesorjefe1@lsmb.cl", "asistencia+profesorjefe12@lsmb.cl",
             "asistencia+profesor3@lsmb.cl", CORREO_INACTIVO, CORREO_CUENTA_INACTIVA,
         ):
@@ -276,7 +277,7 @@ class ServicioAmbientePruebaTests(TestCase):
         self.assertEqual(_estados_de("Inspector general"), {"Muy bajo"})
         self.assertEqual(_estados_de("Inspector"), {"Bajo", "Muy bajo"})
         self.assertEqual(_estados_de("Profesor jefe"), {"Bajo", "Muy bajo"})
-        self.assertEqual(_estados_de("Asistente social"), set())
+        self.assertEqual(_estados_de("Trabajadora social"), set())
         self.assertEqual(_estados_de("Profesor"), set())
 
     def test_cada_curso_tiene_su_profesor_jefe(self):
@@ -339,6 +340,19 @@ class ServicioAmbientePruebaTests(TestCase):
         self.assertEqual(Cuenta.objects.count(), 29)
         self.assertEqual(FuncionarioCurso.objects.count(), 14)
         self.assertEqual(Curso.objects.filter(profesor_jefe__isnull=False).count(), 12)
+
+    def test_un_ambiente_creado_con_el_nombre_anterior_sigue_valido_tras_la_migracion(self):
+        """Quien ya tenia el ambiente con "Asistente social" no choca por RUT ni duplica el rol."""
+        migracion = importlib.import_module("alertas.migrations.0012_trabajadora_social")
+        preparar_ambiente_prueba()
+        migracion.a_asistente_social(apps_reales, None)  # como lo dejaba la version anterior
+        self.assertTrue(Rol.objects.filter(nombre="Asistente social").exists())
+        self.assertFalse(Rol.objects.filter(nombre="Trabajadora social").exists())
+        migracion.a_trabajadora_social(apps_reales, None)
+        self.assertEqual(preparar_ambiente_prueba(), NADA)
+        self.assertEqual((Rol.objects.count(), Cargo.objects.count(), Funcionario.objects.count()), (6, 5, 29))
+        self.assertFalse(Rol.objects.filter(nombre__icontains="asistente").exists())
+        self.assertEqual(_funcionario("Trabajadora social", 1).rut, "99000001-0")
 
     def test_un_rol_existente_no_recibe_permisos_ni_estados(self):
         existente = Rol.objects.create(nombre="Rector", alcance="seleccionados", descripcion="editado")
@@ -461,6 +475,46 @@ class ServicioAmbientePruebaTests(TestCase):
                 ajeno.delete()
 
 
+@override_settings(CORREO_BASE_PRUEBA="")
+class CorreoBasePruebaTests(TestCase):
+    """CORREO_BASE_PRUEBA cambia el buzón de los funcionarios de prueba."""
+
+    def setUp(self):
+        _vaciar()
+        _crear_niveles()
+
+    def test_vacio_usa_el_buzon_por_defecto(self):
+        self.assertEqual(correo_de_prueba("Rector", 1), "asistencia+rector1@lsmb.cl")
+
+    @override_settings(CORREO_BASE_PRUEBA="yo@example.cl")
+    def test_los_funcionarios_se_crean_con_el_buzon_configurado(self):
+        self.assertEqual(correo_de_prueba("Rector", 1), "yo+rector1@example.cl")
+        preparar_ambiente_prueba()
+        correos = list(Funcionario.objects.values_list("email", flat=True))
+        self.assertEqual(len(correos), PRIMERA_PULSACION["funcionarios"])
+        self.assertEqual(len({c.lower() for c in correos}), len(correos))
+        for correo in correos:
+            with self.subTest(correo=correo):
+                self.assertRegex(correo, r"^yo\+[a-z0-9]+@example\.cl$")
+
+    def test_buzon_invalido_cancela_sin_crear_nada(self):
+        for invalido in ("sin-arroba", "a+b@example.cl", "@example.cl", "yo@", "a@b@c.cl", "a b@c.cl"):
+            with self.subTest(buzon=invalido), self.settings(CORREO_BASE_PRUEBA=invalido):
+                with self.assertRaises(AmbientePruebaError):
+                    preparar_ambiente_prueba()
+                self.assertFalse(Funcionario.objects.exists())
+                self.assertFalse(Permiso.objects.exists())
+
+    def test_cambiar_el_buzon_con_datos_ya_creados_cancela_sin_modificar(self):
+        preparar_ambiente_prueba()
+        antes = sorted(Funcionario.objects.values_list("email", flat=True))
+        with self.settings(CORREO_BASE_PRUEBA="yo@example.cl"):
+            with self.assertRaisesMessage(AmbientePruebaError, "CORREO_BASE_PRUEBA"):
+                preparar_ambiente_prueba()
+        self.assertEqual(sorted(Funcionario.objects.values_list("email", flat=True)), antes)
+
+
+@override_settings(CORREO_BASE_PRUEBA="")
 class SinEstadosNoIdealesTests(TestCase):
     def setUp(self):
         _vaciar()
@@ -478,6 +532,7 @@ class SinEstadosNoIdealesTests(TestCase):
         self.assertEqual(EstadoNotificaRol.objects.count(), 0)
 
 
+@override_settings(CORREO_BASE_PRUEBA="")
 class HabilitacionAmbientePruebaTests(TestCase):
     def setUp(self):
         _vaciar()
@@ -614,6 +669,7 @@ class HabilitacionAmbientePruebaTests(TestCase):
         self.assertContains(respuesta, "planilla")
 
 
+@override_settings(CORREO_BASE_PRUEBA="")
 class SeparacionDelAmbientePruebaTests(TestCase):
     """Los datos de prueba solo existen si alguien los pide."""
 

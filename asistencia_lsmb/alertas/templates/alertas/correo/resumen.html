@@ -1,36 +1,51 @@
-<!DOCTYPE html>
+{% comment %}Diseño del sistema: los colores son los de static/js/tailwind.config.js en hexadecimal (un test los compara), las familias y los tamaños los de la pantalla de alertas. Todo va en línea (los clientes de correo no cargan Tailwind ni hojas de estilo). corner-shape:squircle da esquinas de curvatura continua (G2) donde el cliente lo soporta; el resto usa border-radius.{% endcomment %}<!DOCTYPE html>
 <html lang="es">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta name="supported-color-schemes" content="light">
 <title>{{ asunto }}</title>
 </head>
-<body style="margin:0;padding:16px;background-color:#f4f4f5;font-family:Arial,Helvetica,sans-serif;color:#1f2937;">
-<div style="max-width:640px;margin:0 auto;background-color:#ffffff;border:1px solid #e5e7eb;border-radius:8px;padding:24px;">
-<p style="margin:0 0 12px 0;font-size:16px;">Hola, {{ nombre }}:</p>
-<p style="margin:0 0 8px 0;font-size:15px;">{{ frase_total }}</p>
-{% for curso in cursos %}
-<h2 style="margin:24px 0 8px 0;font-size:17px;color:#111827;">{{ curso.etiqueta }}, {{ curso.total }}</h2>
-<table role="presentation" style="width:100%;border-collapse:collapse;font-size:14px;">
+<body style="margin:0;padding:0;background-color:#F3F4F6;">
+<div style="padding:24px 12px;background-color:#F3F4F6;font-family:Inter,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;color:#1F2937;">
+<div style="max-width:640px;margin:0 auto;">
+{% if aviso_prueba %}<div style="margin:0 0 12px 0;padding:10px 14px;background-color:#FEF7E8;border:1px solid #DEB155;border-radius:12px;corner-shape:squircle;font-size:13px;line-height:1.5;color:#7A540F;"><strong>Correo de prueba.</strong> Este correo le correspondería a <strong>{{ aviso_prueba.nombre }}</strong> ({{ aviso_prueba.rol }}), {{ aviso_prueba.correo }}. Llegó a este buzón porque el sistema está en modo de prueba.</div>
+{% endif %}<div style="background-color:#FFFFFF;border:1px solid #E5E7EB;border-radius:16px;corner-shape:squircle;overflow:hidden;">
+<div style="padding:20px 24px;background-color:#0F3A66;color:#FFFFFF;">
+<div style="display:inline-block;padding-bottom:4px;border-bottom:1px solid #FFFFFF;font-family:Lora,Georgia,'Times New Roman',serif;font-size:20px;font-weight:600;line-height:1.3;letter-spacing:0.025em;color:#FFFFFF;">Liceo Santa María la Blanca</div>
+<div style="padding-top:4px;font-size:12px;line-height:1.4;color:#FFFFFF;">Sistema de gestión de asistencia y alertas tempranas</div>
+</div>
+<div style="padding:24px;">
+<p style="margin:0 0 4px 0;font-size:16px;font-weight:600;line-height:1.4;color:#1F2937;">Hola, {{ nombre }}:</p>
+<p style="margin:0;font-size:14px;line-height:1.5;color:#1F2937;">{{ frase_total }}</p>
+{% if link %}<table role="presentation" cellpadding="0" cellspacing="0" style="margin:16px 0 0 0;border-collapse:separate;">
+<tr><td style="background-color:#1B5FA8;border-radius:10px;corner-shape:squircle;"><a href="{{ link }}" style="display:inline-block;padding:11px 20px;border-radius:10px;corner-shape:squircle;font-size:14px;font-weight:600;line-height:1.2;color:#FFFFFF;text-decoration:none;">Ver alertas &rarr;</a></td></tr>
+</table>
+{% endif %}{% for curso in cursos %}
+<div style="margin:20px 0 0 0;border:1px solid #E5E7EB;border-radius:12px;corner-shape:squircle;overflow:hidden;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;">
 <tr>
-<th style="text-align:left;padding:6px 8px;border-bottom:2px solid #e5e7eb;">Alumno</th>
-<th style="text-align:left;padding:6px 8px;border-bottom:2px solid #e5e7eb;">Estado</th>
-<th style="text-align:left;padding:6px 8px;border-bottom:2px solid #e5e7eb;">Nivel</th>
-<th style="text-align:right;padding:6px 8px;border-bottom:2px solid #e5e7eb;">Asistencia</th>
-<th style="text-align:left;padding:6px 8px;border-bottom:2px solid #e5e7eb;">Alerta del</th>
+<td style="padding:12px 16px;background-color:#F3F4F6;font-size:15px;font-weight:600;line-height:1.3;color:#1F2937;">{{ curso.etiqueta }}</td>
+<td align="right" style="padding:12px 16px;background-color:#F3F4F6;white-space:nowrap;"><span style="display:inline-block;padding:2px 12px;background-color:#EAF4FC;border:1px solid #5B9BD9;border-radius:999px;font-size:12px;font-weight:600;color:#1B5FA8;">{{ curso.total }}</span></td>
 </tr>
 {% for alumno in curso.alumnos %}<tr>
-<td style="padding:6px 8px;border-bottom:1px solid #f3f4f6;">{{ alumno.nombre }}</td>
-<td style="padding:6px 8px;border-bottom:1px solid #f3f4f6;">{{ alumno.estado }}</td>
-<td style="padding:6px 8px;border-bottom:1px solid #f3f4f6;{% if alumno.critico %}color:#b91c1c;font-weight:bold;{% else %}color:#b45309;{% endif %}">{{ alumno.nivel }}</td>
-<td style="padding:6px 8px;border-bottom:1px solid #f3f4f6;text-align:right;white-space:nowrap;">{{ alumno.porcentaje }}</td>
-<td style="padding:6px 8px;border-bottom:1px solid #f3f4f6;white-space:nowrap;">{{ alumno.fecha }}</td>
+<td style="padding:12px 16px;border-top:1px solid #E5E7EB;border-left:4px solid {{ alumno.tonos.borde }};vertical-align:top;">
+<div style="font-size:14px;font-weight:600;line-height:1.3;color:#1F2937;">{{ alumno.nombre }}</div>
+<div style="padding-top:2px;font-size:12px;line-height:1.4;color:#6B7280;">Alerta del {{ alumno.fecha }}{% if alumno.nivel != alumno.estado %} · nivel {{ alumno.nivel }}{% endif %}</div>
+</td>
+<td align="right" style="padding:12px 16px;border-top:1px solid #E5E7EB;vertical-align:top;white-space:nowrap;">
+<span style="display:inline-block;padding:2px 10px;background-color:{{ alumno.tonos.fondo }};border-radius:999px;font-size:12px;font-weight:500;color:{{ alumno.tonos.texto }};">{{ alumno.estado }}</span>
+<div style="padding-top:4px;font-size:13px;font-weight:600;color:{{ alumno.tonos.texto }};">{{ alumno.porcentaje }}</div>
+</td>
 </tr>
 {% endfor %}</table>
-{% if curso.restantes %}<p style="margin:8px 0 0 0;font-size:14px;color:#6b7280;">y {{ curso.restantes }} más</p>{% endif %}
-{% endfor %}
-{% if link %}<p style="margin:24px 0 0 0;font-size:15px;">Puedes revisarlas en: <a href="{{ link }}" style="color:#1d4ed8;">{{ link }}</a></p>{% endif %}
-<p style="margin:24px 0 0 0;font-size:12px;color:#6b7280;">Este correo se envió automáticamente desde el sistema de asistencia.</p>
+{% if curso.restantes %}<div style="padding:10px 16px;border-top:1px solid #E5E7EB;font-size:12px;text-align:center;color:#6B7280;">y {{ curso.restantes }} más</div>
+{% endif %}</div>
+{% endfor %}</div>
+</div>
+<p style="margin:16px 0 0 0;font-size:12px;line-height:1.5;text-align:center;color:#6B7280;">Este correo se envió automáticamente desde el sistema de asistencia.</p>
+</div>
 </div>
 </body>
 </html>

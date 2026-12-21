@@ -21,6 +21,7 @@ import re
 import unicodedata
 from dataclasses import dataclass
 
+from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
@@ -38,7 +39,9 @@ from alertas.models import (
 )
 
 # Buzón de pruebas: los correos de los funcionarios usan subdirección "+"
-# (asistencia+rector1@lsmb.cl) y todos llegan a este buzón.
+# (asistencia+rector1@lsmb.cl) y todos llegan a este buzón. Por defecto es
+# CORREO_BASE; la variable CORREO_BASE_PRUEBA lo reemplaza (p. ej. por un correo
+# personal, para probar el envío real).
 CORREO_BASE = "asistencia@lsmb.cl"
 # RUT ficticios y reconocibles: 99000001-0, 99000002-0, ...
 RUT_BASE = 99000000
@@ -84,7 +87,7 @@ CARGO_PROFESOR = "Profesor"
 # En este orden se asignan los RUT (99000001-0 a 99000027-0).
 ROLES = (
     RolPrueba(
-        "Asistente social", Rol.ALCANCE_TODOS, "Asistente social", 3,
+        "Trabajadora social", Rol.ALCANCE_TODOS, "Trabajadora social", 3,
         ("revisar_alertas", "ver_monitoreo", "gestionar_justificaciones"),
         recibe_todos=True,
     ),
@@ -142,8 +145,20 @@ def _slug(nombre):
     return re.sub(r"[^a-z0-9]", "", "".join(c for c in sin_tildes if unicodedata.category(c) != "Mn"))
 
 
+def _buzon_base():
+    """(usuario, dominio) del buzón base: CORREO_BASE_PRUEBA o, si está vacío, CORREO_BASE."""
+    base = (getattr(settings, "CORREO_BASE_PRUEBA", "") or "").strip() or CORREO_BASE
+    usuario, arroba, dominio = base.partition("@")
+    if not arroba or not usuario or not dominio or "@" in dominio or "+" in usuario or " " in base:
+        raise AmbientePruebaError(
+            "CORREO_BASE_PRUEBA debe ser un correo sin subdirección \"+\" "
+            "(por ejemplo, nombre@gmail.com). No se creó nada."
+        )
+    return usuario, dominio
+
+
 def _correo(usuario_extra):
-    usuario, dominio = CORREO_BASE.split("@")
+    usuario, dominio = _buzon_base()
     return f"{usuario}+{usuario_extra}@{dominio}"
 
 
@@ -173,7 +188,9 @@ def _funcionario(correo, nombre, consecutivo, cargo, rol, creados, activo=True, 
     if Funcionario.objects.filter(rut=rut).exists():
         raise AmbientePruebaError(
             f"El RUT de prueba {rut} ya lo usa otro funcionario (no es {correo}). "
-            "No se creó nada; revisa ese funcionario antes de reintentar."
+            "No se creó nada; revisa ese funcionario antes de reintentar. "
+            "Si cambiaste CORREO_BASE_PRUEBA, los funcionarios de prueba ya creados "
+            "conservan su correo anterior."
         )
     funcionario = Funcionario.objects.create(
         cargo=cargo, rut=rut, nombre=nombre, email=correo, activo=activo,
@@ -187,6 +204,7 @@ def _funcionario(correo, nombre, consecutivo, cargo, rol, creados, activo=True, 
 @transaction.atomic
 def preparar_ambiente_prueba():
     """Crea lo que falte y devuelve cuántos registros creó de cada tipo."""
+    _buzon_base()  # valida CORREO_BASE_PRUEBA antes de crear nada
     creados = dict.fromkeys(CLAVES_CREADOS, 0)
 
     # 1. Permisos.

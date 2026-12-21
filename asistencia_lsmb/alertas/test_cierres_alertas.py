@@ -429,7 +429,7 @@ class IndependenciaTests(TestCase):
     def test_no_nombran_roles_ni_estados(self):
         for modulo, codigo in self._codigos().items():
             for nombre in (
-                "asistente social", "rector", "inspector", "profesor jefe",
+                "asistente social", "trabajadora social", "rector", "inspector", "profesor jefe",
                 "óptimo", "adecuado", "atención", "crítico",
             ):
                 with self.subTest(modulo=modulo, nombre=nombre):

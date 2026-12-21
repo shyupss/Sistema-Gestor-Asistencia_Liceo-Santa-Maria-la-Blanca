@@ -48,7 +48,10 @@ class BackendQueFalla(locmem.EmailBackend):
         return super().send_messages(messages)
 
 
-@override_settings(SITE_BASE_URL=SITIO, DEFAULT_FROM_EMAIL=REMITENTE, EMAIL_HOST_PASSWORD=CLAVE)
+@override_settings(
+    SITE_BASE_URL=SITIO, DEFAULT_FROM_EMAIL=REMITENTE, EMAIL_HOST_PASSWORD=CLAVE,
+    NOTIFICACIONES_MODO_PRUEBA=False, NOTIFICACIONES_DESTINO_PRUEBA="",
+)
 class EnvioBase(ResumenBase):
     """Ana ve 9 alumnos en 2 cursos; Otro no tiene contenido. Sin métodos de test."""
 
@@ -135,6 +138,63 @@ class RenderizarCorreoTests(EnvioBase):
         self.assertNotIn("<script", correo.html)
         self.assertNotIn("<b>Co", correo.html)
         self.assertTrue(alerta.pk)
+
+
+class DisenoCorreoTests(EnvioBase):
+    """El correo sigue el diseño del sistema (paleta, tipografías, esquinas) y el link va antes de los cursos."""
+
+    def _correo(self):
+        return _envio().renderizar_correo(_resumen(self.ana))
+
+    def test_el_link_va_antes_del_primer_curso_y_una_sola_vez(self):
+        correo = self._correo()
+        enlace = "https://asistencia.example.cl/alertas/"
+        self.assertLess(correo.texto.index(enlace), correo.texto.index("I°A"))
+        self.assertLess(correo.html.index(f'href="{enlace}"'), correo.html.index("I°A"))
+        self.assertEqual(correo.texto.count(enlace), 1)
+        self.assertEqual(correo.html.count(enlace), 1)
+
+    def test_cada_estado_usa_los_tonos_de_su_color(self):
+        self.grave.color, self.leve.color = "rojo", "amarillo"
+        self.grave.save()
+        self.leve.save()
+        html = self._correo().html
+        for hexadecimal in ("#D9453D", "#FFDCDA", "#791F1F", "#E3A72E", "#FFF2D8", "#7A540F"):
+            with self.subTest(hexadecimal=hexadecimal):
+                self.assertIn(hexadecimal, html)
+
+    def test_un_color_desconocido_usa_gris(self):
+        colores = importlib.import_module("alertas.services.colores_nivel")
+        self.assertEqual(colores.tonos_correo("fucsia"), colores.TONOS_CORREO_GRIS)
+        self.assertEqual(colores.tonos_correo("gris"), colores.TONOS_CORREO_GRIS)
+        self.assertEqual(colores.tonos_correo("rojo")["fondo"], "#FFDCDA")
+
+    def test_los_tonos_coinciden_con_la_paleta_de_tailwind(self):
+        colores = importlib.import_module("alertas.services.colores_nivel")
+        ruta = Path(__file__).resolve().parent.parent / "static" / "js" / "tailwind.config.js"
+        paleta = ruta.read_text(encoding="utf-8")
+        self.assertEqual(set(colores.TONOS_CORREO), set(colores.FAMILIAS_CON_TONOS))
+        claves = {"borde": "DEFAULT", "fondo": "fondo", "texto": "oscuro", "claro": "claro"}
+        for familia, tonos in colores.TONOS_CORREO.items():
+            bloque = re.search(rf"\b{familia}:\s*\{{([^}}]*)\}}", paleta).group(1)
+            for tono, clave in claves.items():
+                valor = re.search(rf'\b{clave}:\s*"(#[0-9A-Fa-f]{{6}})"', bloque).group(1)
+                with self.subTest(familia=familia, tono=tono):
+                    self.assertEqual(tonos[tono].upper(), valor.upper())
+
+    def test_el_nivel_solo_se_nombra_si_difiere_del_estado(self):
+        self.grave.nombre = "Crítico"
+        self.grave.save()
+        html = self._correo().html
+        self.assertNotIn("nivel Crítico", html)
+        self.assertIn("nivel Atención", html)
+
+    def test_las_esquinas_redondeadas_traen_alternativa_para_clientes_sin_corner_shape(self):
+        estilos = re.findall(r'style="([^"]*corner-shape:[^"]*)"', self._correo().html)
+        self.assertTrue(estilos)
+        for estilo in estilos:
+            with self.subTest(estilo=estilo[:60]):
+                self.assertIn("border-radius", estilo)
 
 
 class EnviarResumenTests(EnvioBase):
@@ -273,12 +333,108 @@ class EnviarResumenesTests(EnvioBase):
         self.assertEqual(mail.outbox, [])
 
 
+@override_settings(NOTIFICACIONES_MODO_PRUEBA=True)
+class ModoPruebaTests(EnvioBase):
+    """Con NOTIFICACIONES_MODO_PRUEBA el correo avisa al inicio a quién le correspondería."""
+
+    def test_aviso_antes_del_saludo_con_nombre_rol_y_correo(self):
+        correo = _envio().renderizar_correo(_resumen(self.ana))
+        for formato, cuerpo in (("texto", correo.texto), ("html", correo.html)):
+            with self.subTest(formato=formato):
+                self.assertIn("Hola, Ana Funcionaria", cuerpo)
+                aviso = cuerpo.partition("Hola, Ana Funcionaria")[0]
+                for esperado in ("Ana Funcionaria", "Rol general", self.ana.email, "prueba"):
+                    self.assertIn(esperado, aviso)
+
+    def test_el_asunto_lleva_el_rol(self):
+        asunto = _envio().renderizar_correo(_resumen(self.ana)).asunto
+        self.assertEqual(asunto, "[PRUEBA: Rol general] Alertas de asistencia: 9 alumnos en 2 cursos")
+        self.assertNotRegex(asunto, r"[\r\n]")
+
+    def test_apagado_no_hay_aviso_ni_marca(self):
+        with self.settings(NOTIFICACIONES_MODO_PRUEBA=False):
+            correo = _envio().renderizar_correo(_resumen(self.ana))
+        self.assertNotIn("PRUEBA", correo.asunto + correo.texto + correo.html)
+        self.assertTrue(correo.texto.startswith("Hola, Ana Funcionaria"))
+
+    def test_el_html_escapa_el_aviso(self):
+        self.ana.nombre = "Ana <b>&</b>"
+        html = _envio().renderizar_correo(_resumen(self.ana)).html
+        self.assertIn("Ana &lt;b&gt;&amp;&lt;/b&gt;", html.partition("Hola,")[0])
+        self.assertNotIn("<b>&</b>", html)
+
+    def test_envio_real_va_al_correo_del_funcionario_con_aviso_y_se_registra(self):
+        resultado = _envio().enviar_resumen(_resumen(self.ana))
+        self.assertEqual(resultado, _envio().ENVIADO)
+        self.assertEqual(len(mail.outbox), 1)
+        mensaje = mail.outbox[0]
+        self.assertEqual(mensaje.to, [self.ana.email])
+        self.assertTrue(mensaje.subject.startswith("[PRUEBA: Rol general] "))
+        self.assertIn("Rol general", mensaje.body.partition("Hola,")[0])
+        self.assertEqual(Notificacion.objects.filter(funcionario=self.ana).count(), 1)
+
+    def test_con_destino_se_conservan_el_prefijo_el_aviso_y_no_se_registra(self):
+        _envio().enviar_resumen(_resumen(self.ana), destino="yo@example.cl")
+        mensaje = mail.outbox[0]
+        self.assertEqual(mensaje.to, ["yo@example.cl"])
+        self.assertTrue(mensaje.subject.startswith(f"[PRUEBA para {self.ana.email}] "))
+        self.assertIn("le correspondería", mensaje.body.partition("Hola,")[0])
+        self.assertEqual(Notificacion.objects.count(), 0)
+
+    def test_funcionario_sin_cuenta_figura_sin_rol(self):
+        sin_cuenta = self._funcionario(None, nombre="Sin Cuenta")
+        nombre_del_rol = importlib.import_module("alertas.queries.destinatario_queries").nombre_del_rol
+        self.assertEqual(nombre_del_rol(sin_cuenta), "")
+        self.assertEqual(nombre_del_rol(self.ana), "Rol general")
+        self.assertEqual(_envio()._aviso_prueba(sin_cuenta)["rol"], _envio().SIN_ROL)
+
+
+@override_settings(NOTIFICACIONES_DESTINO_PRUEBA="yo@example.cl")
+class RedireccionPruebaTests(EnvioBase):
+    """Con NOTIFICACIONES_DESTINO_PRUEBA todo sale a esa dirección, con el aviso, y se registra."""
+
+    def test_sale_al_destino_con_el_aviso_del_funcionario_real_y_se_registra(self):
+        self.assertEqual(_envio().enviar_resumen(_resumen(self.ana)), _envio().ENVIADO)
+        [mensaje] = mail.outbox
+        self.assertEqual(mensaje.to, ["yo@example.cl"])
+        self.assertTrue(mensaje.subject.startswith("[PRUEBA: Rol general] "))
+        aviso = mensaje.body.partition("Hola,")[0]
+        for esperado in ("Ana Funcionaria", "Rol general", self.ana.email):
+            self.assertIn(esperado, aviso)
+        self.assertEqual(Notificacion.objects.filter(funcionario=self.ana).count(), 1)
+
+    def test_enviar_resumenes_manda_todo_al_destino(self):
+        resultado = _envio().enviar_resumenes([self.ana, self.otro], hoy=self.hoy)
+        self.assertEqual((resultado.enviados, resultado.sin_contenido), (1, 1))
+        self.assertEqual([m.to for m in mail.outbox], [["yo@example.cl"]])
+
+    def test_funcionario_sin_correo_sigue_siendo_sin_correo(self):
+        self.ana.email = ""
+        self.assertEqual(_envio().enviar_resumen(_resumen(self.ana)), _envio().SIN_CORREO)
+        self.assertEqual(mail.outbox, [])
+
+    def test_el_destino_explicito_gana_y_no_registra(self):
+        _envio().enviar_resumen(_resumen(self.ana), destino="otro@example.cl")
+        self.assertEqual(mail.outbox[0].to, ["otro@example.cl"])
+        self.assertEqual(Notificacion.objects.count(), 0)
+
+    def test_en_blanco_no_redirige_ni_enciende_el_modo_de_prueba(self):
+        with self.settings(NOTIFICACIONES_DESTINO_PRUEBA="  "):
+            _envio().enviar_resumen(_resumen(self.ana))
+        self.assertEqual(mail.outbox[0].to, [self.ana.email])
+        self.assertNotIn("PRUEBA", mail.outbox[0].subject)
+
+
 class IndependenciaTests(TestCase):
     """Los módulos nuevos no importan de monitoreo ni de asistencia, ni nombran roles o estados."""
 
     MODULOS = (
         "services/formato.py",
         "services/envio_alertas.py",
+        "services/programacion_envio.py",
+        "services/envio_programado.py",
+        "queries/envio_queries.py",
+        "tasks.py",
         "management/commands/enviar_resumenes_alertas.py",
     )
     # Etiquetas de los dos niveles de gravedad del correo (las pide el formato), no
@@ -303,7 +459,7 @@ class IndependenciaTests(TestCase):
     def test_no_nombran_roles_ni_estados(self):
         for modulo, codigo in self._codigos().items():
             for nombre in (
-                "asistente social", "rector", "inspector", "profesor jefe",
+                "asistente social", "trabajadora social", "rector", "inspector", "profesor jefe",
                 "óptimo", "adecuado", "atención", "crítico",
             ):
                 with self.subTest(modulo=modulo, nombre=nombre):

@@ -1,11 +1,16 @@
-{% autoescape off %}Hola, {{ nombre }}:
+{% autoescape off %}{% if aviso_prueba %}*** CORREO DE PRUEBA ***
+Este correo le correspondería a: {{ aviso_prueba.nombre }} ({{ aviso_prueba.rol }}), {{ aviso_prueba.correo }}.
+Llegó a este buzón porque el sistema está en modo de prueba.
+----------------------------------------
+
+{% endif %}Hola, {{ nombre }}:
 
 {{ frase_total }}
-{% for curso in cursos %}
+{% if link %}
+Puedes revisarlas en: {{ link }}
+{% endif %}{% for curso in cursos %}
 {{ curso.etiqueta }}, {{ curso.total }}
 {% for alumno in curso.alumnos %}  - {{ alumno.nombre }} · {{ alumno.estado }} · nivel {{ alumno.nivel }} · {{ alumno.porcentaje }} · alerta del {{ alumno.fecha }}
 {% endfor %}{% if curso.restantes %}  y {{ curso.restantes }} más
-{% endif %}{% endfor %}{% if link %}
-Puedes revisarlas en: {{ link }}
-{% endif %}
+{% endif %}{% endfor %}
 Este correo se envió automáticamente desde el sistema de asistencia.{% endautoescape %}

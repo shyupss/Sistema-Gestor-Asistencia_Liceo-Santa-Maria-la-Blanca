@@ -9,6 +9,7 @@ https://docs.djangoproject.com/en/5.2/topics/settings/
 For the full list of settings and their values, see
 https://docs.djangoproject.com/en/5.2/ref/settings/
 """
+from celery.schedules import crontab
 from dotenv import load_dotenv
 from pathlib import Path
 import os
@@ -169,12 +170,31 @@ CELERY_BROKER_URL = os.getenv("CELERY_BROKER_URL", "redis://redis:6379/0")
 CELERY_RESULT_BACKEND = os.getenv("CELERY_RESULT_BACKEND", CELERY_BROKER_URL)
 CELERY_TASK_TRACK_STARTED = True
 CELERY_RESULT_EXPIRES = 60 * 60 * 24
+# Los crontab de abajo se evalúan en hora de Chile (sin esto, en UTC).
+CELERY_TIMEZONE = TIME_ZONE
 CELERY_BEAT_SCHEDULE = {
     "expirar-reportes-antiguos-diariamente": {
         "task": "reportes.tasks.expirar_reportes_antiguos",
         "schedule": 60 * 60 * 24,
     },
+    # Cada 5 minutos lee ConfigGeneral y envía el resumen de alertas si ya toca y aún no
+    # se hizo (alertas/services/envio_programado.py). Si el trabajador estuvo caído, los
+    # avisos que se acumularon caducan en vez de ejecutarse todos juntos.
+    "enviar-resumenes-de-alertas": {
+        "task": "alertas.tasks.enviar_resumenes_programados",
+        "schedule": 5 * 60,
+        "options": {"expires": 4 * 60},
+    },
+    # Cierres y reconciliación de alertas, de madrugada y antes de cualquier envío del día.
+    "mantener-alertas-diariamente": {
+        "task": "alertas.tasks.mantener_alertas",
+        "schedule": crontab(hour=0, minute=30),
+    },
 }
+
+# Qué es un día hábil para el envío automático de correos (ruta de una función de un
+# argumento, la fecha). Vacío: de lunes a viernes, sin feriados.
+ALERTAS_ES_DIA_HABIL = "project.dias_habiles.es_dia_habil"
 
 # Habilita el botón y el comando "Preparar ambiente de prueba" (datos ficticios).
 # Apagado por defecto; las vistas de administración aún no tienen control de acceso.
@@ -200,3 +220,17 @@ EMAIL_BACKEND = os.getenv("EMAIL_BACKEND", "").strip() or (
 # URL base del sistema para los links de los correos (p. ej. https://asistencia.lsmb.cl).
 # Vacía: los correos salen sin link.
 SITE_BASE_URL = os.getenv("SITE_BASE_URL", "").strip()
+
+# Modo de prueba de las notificaciones: cada correo lleva al inicio un aviso con el
+# funcionario (y su rol) al que le correspondería, y su asunto lleva el rol. Apagado por defecto.
+NOTIFICACIONES_MODO_PRUEBA = os.getenv("NOTIFICACIONES_MODO_PRUEBA", "").strip().lower() in {"1", "true", "yes"}
+
+# Buzón base de los funcionarios de prueba (administracion/services/ambiente_prueba.py):
+# sus correos son usuario+rolN@dominio, así que todos llegan a este buzón. Debe ser un
+# correo sin subdirección "+". Vacío: asistencia@lsmb.cl.
+CORREO_BASE_PRUEBA = os.getenv("CORREO_BASE_PRUEBA", "").strip()
+
+# Redirección de pruebas: si no está vacío, TODOS los correos de alertas salen a esta
+# dirección en vez de a la del funcionario (que aparece en el aviso del correo). Implica
+# el modo de prueba. Los funcionarios y los registros de Notificacion no cambian.
+NOTIFICACIONES_DESTINO_PRUEBA = os.getenv("NOTIFICACIONES_DESTINO_PRUEBA", "").strip()

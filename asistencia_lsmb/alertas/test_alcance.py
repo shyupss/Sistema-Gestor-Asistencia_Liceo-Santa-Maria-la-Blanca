@@ -226,7 +226,7 @@ class AlcanceIndependenciaTests(TestCase):
     def test_no_nombra_roles_ni_estados(self):
         codigo = self._codigo().lower()
         for nombre in (
-            "asistente social", "rector", "inspector", "profesor jefe",
+            "asistente social", "trabajadora social", "rector", "inspector", "profesor jefe",
             "óptimo", "adecuado", "atención", "crítico", "revisar_alertas",
         ):
             with self.subTest(nombre=nombre):

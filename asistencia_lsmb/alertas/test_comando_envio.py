@@ -51,6 +51,13 @@ class ComandoEnvioTests(EnvioBase):
         self.assertFalse(Notificacion.objects.exists())
         self.assertEqual(salida.splitlines()[-1], "Enviados: 1. Fallidos: 0. Sin correo: 0. Sin contenido: 1.")
 
+    @override_settings(NOTIFICACIONES_DESTINO_PRUEBA="yo@example.cl")
+    def test_enviar_con_redireccion_lo_dice_y_entrega_al_destino(self):
+        salida = self._comando("--enviar")
+        self.assertIn("todo se redirige a yo@example.cl", salida.splitlines()[0])
+        self.assertEqual([m.to for m in mail.outbox], [["yo@example.cl"]])
+        self.assertEqual(Notificacion.objects.filter(funcionario=self.ana).count(), 1)
+
     def test_to_con_correo_invalido_da_error(self):
         with self.assertRaisesMessage(CommandError, "no es un correo válido"):
             self._comando("--to", "no-es-correo")

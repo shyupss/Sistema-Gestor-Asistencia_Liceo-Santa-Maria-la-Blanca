@@ -6,6 +6,7 @@ from .models import (
     Cuenta,
     Estado,
     EstadoAlumno,
+    EnvioProgramado,
     EstadoNotificaRol,
     Funcionario,
     FuncionarioCurso,
@@ -29,6 +30,7 @@ admin.site.register(RolPermiso)
 admin.site.register(FuncionarioCurso)
 admin.site.register(EstadoNotificaRol)
 admin.site.register(Notificacion)
+admin.site.register(EnvioProgramado)
 admin.site.register(NotificacionCurso)
 admin.site.register(Cuenta)
 

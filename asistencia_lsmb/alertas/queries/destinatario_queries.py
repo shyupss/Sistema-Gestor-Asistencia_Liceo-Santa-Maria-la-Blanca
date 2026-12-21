@@ -1,4 +1,5 @@
 """Destinatarios del correo de alertas y los estados que recibe cada rol."""
+from django.core.exceptions import ObjectDoesNotExist
 from django.db.models import Exists, OuterRef
 
 from alertas.models import EstadoNotificaRol, Funcionario, RolPermiso
@@ -18,6 +19,14 @@ def funcionarios_con_permiso(codigo):
         .select_related("cuenta__rol")
         .order_by("pk")
     )
+
+
+def nombre_del_rol(funcionario):
+    """Nombre del rol de la cuenta del funcionario; "" si no tiene cuenta."""
+    try:
+        return funcionario.cuenta.rol.nombre
+    except ObjectDoesNotExist:
+        return ""
 
 
 def estados_que_notifica_el_rol(rol):
