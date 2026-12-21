@@ -10,6 +10,9 @@ if [ "${RUN_DJANGO_INIT:-1}" = "1" ]; then
   uv run manage.py migrate
   # Crea los niveles de Estado que falten (idempotente, no modifica los existentes)
   uv run manage.py sembrar_estados
+  # Deja siempre lista la cuenta de administración del sistema (asistencia@lsmb.cl): activa y con todos los permisos.
+  # Si falla, la aplicación arranca igual y el aviso queda en el log.
+  uv run manage.py asegurar_admin_sistema || echo "ADVERTENCIA: no se pudo asegurar la cuenta de administración del sistema."
   # Crea el superusuario solo si no existe; si ya existe, continúa sin error
   uv run manage.py createsuperuser --noinput --username admin --email admin@gmail.com || true
 fi

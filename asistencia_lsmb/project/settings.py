@@ -27,7 +27,6 @@ SECRET_KEY = os.getenv('SECRET_KEY')
 
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = True if os.getenv('DEBUG') else False
-print(DEBUG)
 ALLOWED_HOSTS = os.getenv('ALLOWED_HOST').split(',') if os.getenv('ALLOWED_HOST') else []
 CSRF_TRUSTED_ORIGINS = [
     origen.strip()
@@ -81,6 +80,9 @@ GOOGLE_OAUTH_CLIENT_ID = os.getenv('GOOGLE_OAUTH_CLIENT_ID', '').strip()
 GOOGLE_OAUTH_CLIENT_SECRET = os.getenv('GOOGLE_OAUTH_CLIENT_SECRET', '').strip()
 GOOGLE_OAUTH_REDIRECT_URI = os.getenv('GOOGLE_OAUTH_REDIRECT_URI', '').strip()
 LOGIN_CONTACT_EMAIL = os.getenv('LOGIN_CONTACT_EMAIL', '').strip()
+# Cuenta de administración del sistema: el comando asegurar_admin_sistema (entrypoint.sh) la deja siempre creada,
+# activa y con todos los permisos.
+ADMIN_SISTEMA_EMAIL = os.getenv('ADMIN_SISTEMA_EMAIL', '').strip().lower() or 'asistencia@lsmb.cl'
 
 ROOT_URLCONF = 'project.urls'
 
@@ -214,7 +216,7 @@ CELERY_BEAT_SCHEDULE = {
 ALERTAS_ES_DIA_HABIL = "project.dias_habiles.es_dia_habil"
 
 # Habilita el botón y el comando "Preparar ambiente de prueba" (datos ficticios).
-# Apagado por defecto; las vistas de administración aún no tienen control de acceso.
+# Apagado por defecto: en producción no debe habilitarse.
 PERMITIR_AMBIENTE_PRUEBA = os.getenv("PERMITIR_AMBIENTE_PRUEBA", "").strip().lower() in {"1", "true", "yes"}
 
 # Correo saliente (resúmenes de alertas). Una variable vacía cuenta como no definida.
