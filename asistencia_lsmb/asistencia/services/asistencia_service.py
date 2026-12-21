@@ -53,6 +53,7 @@ def obtener_justificacion_aplicable(alumno, fecha):
     return (
         Justificaciones.objects.filter(
             alumno=alumno,
+            # Solo se aplican justificaciones que cubren la fecha de asistencia.
             estado_solicitud__cubre_ausencia=True,
             fecha_inicio__lte=fecha,
             fecha_fin__gte=fecha,
@@ -64,6 +65,7 @@ def obtener_justificacion_aplicable(alumno, fecha):
 
 
 def recalcular_estado_alumno(alumno, periodo, sincronizar_alertas=True):
+    # Una ausencia justificada no reduce el porcentaje de asistencia.
     resumen = Asistencia_Alumnos.objects.filter(
         alumno=alumno,
         paso_lista__curso__periodo=periodo,
@@ -97,6 +99,7 @@ def recalcular_estado_alumno(alumno, periodo, sincronizar_alertas=True):
     if estado is None:
         return None
 
+    # Registra el estado inicial y cada cambio, sin duplicar entradas si se mantiene.
     estado_anterior = EstadoAlumno.objects.filter(
         alumno=alumno,
         periodo=periodo,

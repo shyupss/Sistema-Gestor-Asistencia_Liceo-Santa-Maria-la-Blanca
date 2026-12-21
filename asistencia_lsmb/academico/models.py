@@ -30,6 +30,7 @@ class Curso(models.Model):
 
     class Meta:
         constraints = [
+            # Evita duplicados aunque el grupo tenga espacios o diferencias de mayúsculas.
             models.UniqueConstraint(
                 models.F("periodo"), models.F("nivel"), Upper(Trim("grupo")),
                 name="uq_curso_periodo_nivel_grupo",
@@ -106,7 +107,7 @@ class Apoderado(models.Model):
         return f"{self.nombre} - {self.rut}"
 
 def normalizar_rut(rut):
-    # Elimina puntos y guiones, y convierte a mayúsculas
+    # Compacta el RUT y vuelve a separar el dígito verificador.
     if not rut:
         return ""
     rut_limpio = re.sub(r'[^0-9kK]', '', str((rut)).upper())
@@ -179,7 +180,7 @@ class Matricula(models.Model):
     fecha_termino = models.DateField(null=True, blank=True)
 
     class Meta:
-        # Aquí está la magia de tu índice único parcial
+        # Solo puede existir una matrícula abierta por alumno y periodo.
         constraints = [
             models.UniqueConstraint(
                 fields=['alumno', 'periodo'],

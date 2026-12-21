@@ -14,6 +14,7 @@ def pagina_justificaciones(request):
     rango = request.GET.get('rango', 'Últimos 30 días')
     orden = request.GET.get('orden', 'Recientes primero')
 
+    # Precarga matrículas y adjuntos para armar las tarjetas sin consultas por cada solicitud.
     justificaciones = Justificaciones.objects.select_related(
         'alumno', 'estado_solicitud'
     ).prefetch_related(
@@ -62,6 +63,7 @@ def pagina_justificaciones(request):
     for justificacion in justificaciones:
         matriculas = justificacion.alumno.matriculas_justificaciones
         adjuntos = justificacion.adjuntos_justificacion
+        # La tarjeta muestra el curso de la matrícula más reciente y el primer adjunto.
         matricula = matriculas[0] if matriculas else None
         archivo = adjuntos[0] if adjuntos else None
         tarjetas.append({

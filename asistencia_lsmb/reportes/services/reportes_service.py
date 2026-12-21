@@ -88,6 +88,7 @@ def resolver_filtros(request, periodos):
         for valor in parametros.getlist("curso")
         if valor.isdigit()
     }
+    # Distingue "sin filtro" (todos) de una selección explícita sin cursos.
     hay_filtro_cursos = (
         parametros.get("cursos_filtrados") == "1"
         or bool(parametros.getlist("curso"))
@@ -164,6 +165,7 @@ def preparar_vista_previa(periodo, semestre, cursos, cursos_seleccionados):
 
 
 def obtener_datos_planilla_curso(curso, fecha_inicio, fecha_fin):
+    # Incluye matrículas que estuvieron vigentes en algún momento del rango solicitado.
     matriculas = list(
         Matricula.objects.filter(
             curso=curso,
@@ -226,6 +228,7 @@ def obtener_datos_planilla_curso(curso, fecha_inicio, fecha_fin):
         }
         for matricula in matriculas
     }
+    # Los conjuntos por fecha evitan contar dos veces al alumno en un mismo día.
     for (
         alumno_id,
         clave_fecha,
@@ -273,6 +276,7 @@ def obtener_datos_planilla_curso(curso, fecha_inicio, fecha_fin):
                 or fecha <= matricula.fecha_termino
             )
         )
+        # Si se retiró durante el rango, se informa el retiro en vez de un porcentaje parcial.
         porcentaje = (
             None
             if retirado or dias_total == 0
@@ -411,6 +415,7 @@ def preparar_filas_reporte_mensual(periodo, fecha_inicio, fecha_fin, cursos):
         fecha_fin,
         cursos,
     )
+    # Cada fila combina el resumen mensual del curso con sus matrículas del mes.
     filas = []
     cursor = date(fecha_inicio.year, fecha_inicio.month, 1)
     while cursor <= date(fecha_fin.year, fecha_fin.month, 1):

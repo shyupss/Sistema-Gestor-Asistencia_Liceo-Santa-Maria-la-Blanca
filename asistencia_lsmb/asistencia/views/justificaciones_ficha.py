@@ -36,6 +36,7 @@ def pagina_justificaciones_ficha(request):
                 justificacion.save(update_fields=['estado_solicitud', 'fecha_resolucion'])
 
                 if estado.cubre_ausencia:
+                    # Vincula las ausencias del rango y recalcula cada periodo afectado.
                     asistencias = Asistencia_Alumnos.objects.filter(
                         alumno=justificacion.alumno,
                         paso_lista__fecha__gte=justificacion.fecha_inicio,

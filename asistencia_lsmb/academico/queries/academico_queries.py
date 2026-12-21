@@ -23,6 +23,7 @@ from alertas.models import EstadoAlumno
 def obtener_alumnos(fecha):
     inicio_anio = fecha.replace(month=1, day=1)
     inicio_siguiente_anio = inicio_anio.replace(year=fecha.year + 1)
+    # Precarga las relaciones del año para evitar consultas individuales por alumno.
     matriculas_activas = Prefetch(
         "matriculas",
         queryset=Matricula.objects.filter(
@@ -45,6 +46,7 @@ def obtener_alumnos(fecha):
         ),
         to_attr="asistencias_del_anio",
     )
+    # Recupera el estado persistido para el año consultado.
     estado_actual = EstadoAlumno.objects.filter(
         alumno=OuterRef("pk"),
         periodo__anio=fecha.year,
@@ -184,6 +186,7 @@ def obtener_resumen_asistencia_cursos(cursos, fecha):
         paso_lista__fecha__lt=inicio_siguiente_anio,
         paso_lista__fecha__lte=fecha,
     )
+    # Agrupa todos los cursos juntos para evitar consultas y agregaciones por curso.
     totales = {}
     for fila in asistencias.values("paso_lista__curso_id").annotate(
         total=Count("pk", distinct=True),

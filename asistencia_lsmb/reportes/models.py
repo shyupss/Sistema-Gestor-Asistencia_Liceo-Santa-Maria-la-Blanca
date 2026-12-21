@@ -34,6 +34,7 @@ class ReporteGenerado(models.Model):
             ("3", "Año completo"),
         ),
     )
+    # Conserva el alcance y filtros usados, aunque el archivo expire.
     cursos_ids = models.JSONField(default=list)
     filtros = models.JSONField(default=dict)
     generado_por = models.ForeignKey(

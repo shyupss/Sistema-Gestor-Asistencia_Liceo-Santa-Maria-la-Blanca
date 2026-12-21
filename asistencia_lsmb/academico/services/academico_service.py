@@ -3,6 +3,7 @@ from alertas.models import ConfigGeneral
 
 
 def clasificar_asistencia(porcentaje, estados):
+    # Los estados están ordenados por umbral descendente; se toma el primero que aplica.
     return next(
         (estado for estado in estados if porcentaje >= estado.umbral_minimo),
         estados[-1] if estados else None,
@@ -40,6 +41,7 @@ def preparar_alumnos(alumnos, estados):
                 or not asistencia.justificacion.estado_solicitud.cubre_ausencia
             )
         )
+        # Prefiere el estado persistido; si falta, calcula el porcentaje con los registros.
         if alumno.estado_alumno_porcentaje is not None:
             alumno.porcentaje_asistencia = round(
                 float(alumno.estado_alumno_porcentaje)
@@ -93,6 +95,7 @@ def preparar_cursos(cursos, fecha, estados):
         datos_asistencia = resumenes[curso.pk]
         curso.total_registros = datos_asistencia["total"]
         curso.total_ausencias = datos_asistencia["ausencias"]
+        # El porcentaje del curso promedia a sus alumnos, no combina todos los registros.
         curso.asistencia = promedio_asistencia(
             datos_asistencia["porcentajes_alumnos"]
         ) or 0

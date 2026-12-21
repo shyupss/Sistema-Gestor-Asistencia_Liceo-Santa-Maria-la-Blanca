@@ -67,6 +67,7 @@ def pagina_alumnos(request):
     alumnos_con_datos, resumen = preparar_alumnos(alumnos_base, estados)
     alumnos_qs = alumnos_base
 
+    # Los indicadores son globales; búsqueda y filtros solo afectan la lista.
     if parametros["search_query"]:
         alumnos_qs = alumnos_qs.filter(
             Q(nombre__icontains=parametros["search_query"])
@@ -93,6 +94,7 @@ def pagina_alumnos(request):
     ).get_page(request.GET.get("page"))
     alumnos_clasificados = {alumno.pk: alumno for alumno in alumnos_con_datos}
     for alumno in page_obj:
+        # Copia los valores calculados a las instancias devueltas por la paginación.
         clasificado = alumnos_clasificados[alumno.pk]
         alumno.porcentaje_asistencia = clasificado.porcentaje_asistencia
         alumno.estado_asistencia = clasificado.estado_asistencia

@@ -26,6 +26,7 @@ def _fecha_filtro(request, fecha_hoy, default_vista="dia"):
     vista = request.GET.get("vista", default_vista)
     if vista not in {"dia", "semana", "mes"}:
         vista = "dia"
+    # Los filtros se limitan al año actual; fechas inválidas vuelven al periodo predeterminado.
     mes = request.GET.get("mes", f"{fecha_hoy.year}-{fecha_hoy.month:02d}")
     try:
         inicio_mes = date.fromisoformat(f"{mes}-01")
@@ -89,6 +90,7 @@ def _resumen_asistencia(registros, inicio, fin):
         if inicio <= registro.paso_lista.fecha <= fin
     ]
     dias = {registro.paso_lista.fecha for registro in registros}
+    # Las ausencias cubiertas por justificación no reducen el porcentaje.
     ausentes = sum(
         registro.tipo_asistencia.cuenta_como_ausencia
         and not (
@@ -232,6 +234,7 @@ def perfil_curso(request, curso_id):
     )
     meses_planilla = []
     for mes in range(1, 13):
+        # Cuenta como día trabajado cada fecha con un paso de lista registrado.
         dias_trabajados = {
             registro.paso_lista.fecha
             for registro in asistencias

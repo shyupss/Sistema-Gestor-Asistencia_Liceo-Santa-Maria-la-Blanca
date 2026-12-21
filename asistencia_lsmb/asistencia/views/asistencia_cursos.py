@@ -15,6 +15,7 @@ def pagina_asistencia(request):
         1 for curso in cursos if curso.registrada_hoy
     )
 
+    # Estos totales son del periodo completo; los filtros solo afectan el listado.
     search_query = request.GET.get("q", "")
     estado_filtro = request.GET.get("estado", "")
 

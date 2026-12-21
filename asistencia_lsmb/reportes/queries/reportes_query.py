@@ -20,6 +20,7 @@ def obtener_cursos(periodo):
 
 
 def obtener_resumen_por_curso(periodo, fecha_inicio, fecha_fin, cursos):
+    # Las ausencias justificadas que cubren el día no reducen la asistencia.
     return {
         item["paso_lista__curso_id"]: item
         for item in (
@@ -48,6 +49,7 @@ def obtener_resumen_por_curso(periodo, fecha_inicio, fecha_fin, cursos):
 
 
 def obtener_resumen_por_mes(periodo, fecha_inicio, fecha_fin, cursos):
+    # Agrupa por curso y mes para construir el detalle mensual sin consultas por fila.
     return {
         (item["paso_lista__curso_id"], item["mes"]): item
         for item in (
@@ -77,6 +79,7 @@ def obtener_resumen_por_mes(periodo, fecha_inicio, fecha_fin, cursos):
 
 
 def contar_alumnos_por_curso(curso, periodo, fecha_inicio, fecha_fin):
+    # Cuenta matrículas que se superponen con el rango solicitado.
     return (
         curso.matriculas.filter(
             periodo=periodo,

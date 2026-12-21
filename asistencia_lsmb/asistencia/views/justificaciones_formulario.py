@@ -46,6 +46,7 @@ def pagina_justificaciones_formulario(request):
         )
         estudiante = estudiantes.filter(pk=estudiante_id).first() if estudiante_id else None
         if estudiante is None:
+            # Prioriza coincidencias exactas; si el nombre es parcial, solo autoselecciona si es único.
             estudiantes_exactos = estudiantes.filter(
                 Q(rut__iexact=busqueda) | Q(nombre__iexact=busqueda)
             )
@@ -84,6 +85,7 @@ def pagina_justificaciones_formulario(request):
             errores.append(f'No existe el estado inicial "{ESTADO_PENDIENTE}".')
 
         if not errores:
+            # La solicitud y sus adjuntos se crean juntos para evitar registros incompletos.
             with transaction.atomic():
                 justificacion = Justificaciones.objects.create(
                     alumno=estudiante,

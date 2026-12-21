@@ -9,6 +9,7 @@ DIAS_RETENCION_REPORTES = 365
 
 def expirar_archivos_reportes():
     limite = timezone.now() - timedelta(days=DIAS_RETENCION_REPORTES)
+    # Se borra el archivo, pero se conserva el registro como historial de reportes.
     reportes = (
         ReporteGenerado.objects.filter(creado_en__lt=limite)
         .exclude(archivo="")

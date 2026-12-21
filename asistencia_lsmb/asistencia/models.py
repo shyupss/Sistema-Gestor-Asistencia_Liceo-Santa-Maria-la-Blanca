@@ -29,6 +29,7 @@ class Paso_Lista(models.Model):
 
     class Meta:
         constraints = [
+            # Un curso solo puede tener un paso de lista por fecha.
             models.UniqueConstraint(
                 fields=['curso', 'fecha'],
                 name='uq_paso_lista_curso_fecha',
@@ -63,6 +64,7 @@ class Justificaciones(models.Model):
 
     @property
     def duracion(self):
+        # Se cuentan ambos extremos del rango.
         dias = (self.fecha_fin - self.fecha_inicio).days + 1
         return f'{dias} día' if dias == 1 else f'{dias} días'
 
@@ -95,6 +97,7 @@ class Asistencia_Alumnos(models.Model):
 
     class Meta:
         constraints = [
+            # Evita registrar dos asistencias del mismo alumno en un paso de lista.
             models.UniqueConstraint(
                 fields=['paso_lista', 'alumno'],
                 name='uq_asistencia_paso_lista_alumno',

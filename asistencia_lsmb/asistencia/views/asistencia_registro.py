@@ -114,6 +114,7 @@ def pagina_registrar_asistencia(request):
             if error:
                 errores_registro.append(error)
             else:
+                # Guarda el paso y sus registros juntos para evitar una asistencia parcial.
                 with transaction.atomic():
                     paso_lista, _ = Paso_Lista.objects.update_or_create(
                         curso=curso,

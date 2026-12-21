@@ -16,6 +16,7 @@ from asistencia.models import Asistencia_Alumnos, Paso_Lista, Tipos_Asistencia
 
 def obtener_cursos(fecha=None):
     fecha = fecha or timezone.localdate()
+    # El día de término no se incluye en la vigencia de la matrícula.
     matricula_vigente = Q(fecha_termino__isnull=True) | Q(fecha_termino__gt=fecha)
     matriculas_activas = Prefetch(
         "matriculas",
@@ -31,6 +32,7 @@ def obtener_cursos(fecha=None):
     )
     inicio_anio = fecha.replace(month=1, day=1)
     inicio_siguiente_anio = inicio_anio.replace(year=fecha.year + 1)
+    # Las subconsultas calculan totales por curso sin duplicar filas al unir relaciones.
     total_estudiantes = (
         Matricula.objects.filter(
             curso=OuterRef("pk"),
@@ -62,6 +64,7 @@ def obtener_cursos(fecha=None):
             paso_lista__fecha__lte=fecha,
             tipo_asistencia__cuenta_como_ausencia=True,
         )
+        # Solo cuentan ausencias sin justificación o con una resolución que no las cubre.
         .filter(
             Q(justificacion__isnull=True)
             | Q(justificacion__estado_solicitud__cubre_ausencia=False)

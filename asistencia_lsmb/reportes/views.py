@@ -50,6 +50,7 @@ def pagina_reportes(request):
         10,
     )
     pagina_reportes = paginator.get_page(request.GET.get("page"))
+    # Mantiene los filtros actuales al navegar entre páginas del historial.
     parametros_paginacion = request.GET.copy()
     parametros_paginacion.pop("page", None)
     pagina_anterior_url = pagina_siguiente_url = None
@@ -106,6 +107,7 @@ def generar_reporte(request):
     if not cursos_seleccionados:
         return HttpResponseBadRequest("Debes seleccionar al menos un curso.")
 
+    # Recalcula la vista previa con los filtros recibidos antes de generar el archivo.
     vista_previa = preparar_vista_previa(
         periodo,
         semestre,
@@ -157,6 +159,7 @@ def generar_reporte(request):
         estado="completado",
         generado_por=funcionario_actual(request),
     )
+    # Guarda el archivo junto al historial para permitir su descarga posterior.
     reporte.archivo.save(archivo.name, archivo, save=True)
 
     reporte.archivo.open("rb")
