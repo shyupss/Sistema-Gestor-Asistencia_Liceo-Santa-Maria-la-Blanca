@@ -11,7 +11,8 @@
 {{ datos_config|json_script:"datos-config-alertas" }}
 
 <!-- Contenedor principal del contenido -->
-<div class="relative mx-auto max-w-[98%] lg:max-w-[90%] px-4 py-5 sm:px-6 sm:py-8" x-data="configAlertas">
+<div class="relative mx-auto max-w-[98%] lg:max-w-[90%] px-4 py-5 sm:px-6 sm:py-8" x-data="configAlertas"
+    data-url-guardar="{% url 'alertas_configuracion_guardar' %}">
 
     <!-- Encabezado -->
     {% include 'alertas/components/configuracion/encabezado.html' %}

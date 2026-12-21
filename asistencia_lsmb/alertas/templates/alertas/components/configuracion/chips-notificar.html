@@ -2,7 +2,7 @@
     "Notificar a" de un nivel: chips de roles y funcionarios con × y botón "+" (abre el menú de menus.html). Se usa dentro del x-for de niveles
     (variable `nivel` del componente configAlertas), en la tabla y en las tarjetas mobile.
     Un nivel que no emite alerta no notifica a nadie: se muestra "—" y sus destinatarios se conservan en el
-    estado por si se vuelve a activar (TODO(backend): ignorar `notificar` cuando emite_alerta es false).
+    estado hasta guardar; el backend no guarda ni devuelve los roles de un nivel que no emite alerta.
     Foco: data-chips marca el contenedor y data-mas el "+"; al quitar un chip enfocarMas() lleva el foco al "+".
 {% endcomment %}
 <div x-show="nivel.emite_alerta" data-chips class="flex flex-wrap items-center gap-1.5">

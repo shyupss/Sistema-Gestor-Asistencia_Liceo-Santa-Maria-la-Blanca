@@ -950,6 +950,18 @@ class PaginaConfiguracionTests(VistaBase):
         self.assertFalse(hasattr(vistas, "CONFIG_PRUEBA"))
         self.assertFalse(hasattr(vistas, "CATALOGO_PRUEBA"))
 
+    def test_la_pagina_trae_la_url_del_guardado(self):
+        # El JS la lee de data-url-guardar: no la tiene escrita.
+        self.assertContains(self._get(), 'data-url-guardar="%s"' % reverse("alertas_configuracion_guardar"))
+
+    def test_el_js_guarda_de_verdad(self):
+        # Sin errores ni datos simulados: manda el config a la URL de la plantilla con la cabecera CSRF.
+        js = (Path(__file__).resolve().parent / "static/alertas/js/configuracion.js").read_text(encoding="utf-8")
+        for resto in ("simular_error", "Error simulado", "CONFIG_PRUEBA", "CATALOGO_PRUEBA"):
+            self.assertNotIn(resto, js)
+        for pieza in ("fetch(url", "urlGuardar", "X-CSRFToken", "csrftoken"):
+            self.assertIn(pieza, js)
+
     def test_siembra_la_cookie_csrf(self):
         # La página no tiene <form>: sin esto el guardado no tendría de dónde leer el token.
         self.assertIn("csrftoken", self._get().cookies)

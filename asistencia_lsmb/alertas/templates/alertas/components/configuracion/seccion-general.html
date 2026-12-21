@@ -49,9 +49,8 @@
                 <i data-lucide="calendar" class="h-5 w-5 text-azul"></i>
                 Período de envío
             </h3>
-            <p class="mt-1 hidden text-xs text-gris-texto lg:block">Las alertas sólo se envían dentro de estas fechas</p>
+            <p class="mt-1 hidden text-xs text-gris-texto lg:block">Los envíos programados sólo salen dentro de estas fechas</p>
 
-            <!-- TODO(backend): el modelo no guarda el período de envío (hoy es el período académico del año) -->
             <div class="mt-3 grid grid-cols-2 gap-3">
                 <div>
                     <label for="periodo-desde" class="mb-1 block text-xs text-negro-texto">Desde</label>
@@ -59,13 +58,20 @@
                         <span class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-gris-texto">
                             <i data-lucide="calendar" class="h-4 w-4"></i>
                         </span>
-                        <input type="text" id="periodo-desde" autocomplete="off" x-init="iniciarFecha($el, 'desde')"
+                        <input type="text" id="periodo-desde" autocomplete="off" placeholder="Sin límite" x-init="iniciarFecha($el, 'desde')"
                             :aria-invalid="errorPeriodo ? 'true' : 'false'"
                             :aria-describedby="errorPeriodo ? 'error-periodo' : null"
-                            class="w-full cursor-pointer rounded-lg border bg-blanco py-2.5 pl-9 pr-3 text-sm text-negro-texto
+                            class="w-full cursor-pointer rounded-lg border bg-blanco py-2.5 pl-9 pr-9 text-sm text-negro-texto placeholder:text-gris-texto
                             focus:border-azul focus:outline-none focus:ring-1 focus:ring-azul"
                             :class="errorPeriodo ? 'border-rojo' : 'border-gris-iconos'"
                         >
+                        <button type="button" x-show="estado.periodo.desde" x-cloak @click="limpiarFecha('desde')"
+                            aria-label="Quitar la fecha de inicio (sin límite)"
+                            class="absolute inset-y-0 right-0 flex items-center rounded-r-lg px-2.5 text-gris-texto transition-colors
+                            hover:text-negro-texto focus:outline-none focus-visible:ring-2 focus-visible:ring-azul"
+                        >
+                            <i data-lucide="x" class="h-4 w-4"></i>
+                        </button>
                     </div>
                 </div>
                 <div>
@@ -74,16 +80,24 @@
                         <span class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-gris-texto">
                             <i data-lucide="calendar" class="h-4 w-4"></i>
                         </span>
-                        <input type="text" id="periodo-hasta" autocomplete="off" x-init="iniciarFecha($el, 'hasta')"
+                        <input type="text" id="periodo-hasta" autocomplete="off" placeholder="Sin límite" x-init="iniciarFecha($el, 'hasta')"
                             :aria-invalid="errorPeriodo ? 'true' : 'false'"
                             :aria-describedby="errorPeriodo ? 'error-periodo' : null"
-                            class="w-full cursor-pointer rounded-lg border bg-blanco py-2.5 pl-9 pr-3 text-sm text-negro-texto
+                            class="w-full cursor-pointer rounded-lg border bg-blanco py-2.5 pl-9 pr-9 text-sm text-negro-texto placeholder:text-gris-texto
                             focus:border-azul focus:outline-none focus:ring-1 focus:ring-azul"
                             :class="errorPeriodo ? 'border-rojo' : 'border-gris-iconos'"
                         >
+                        <button type="button" x-show="estado.periodo.hasta" x-cloak @click="limpiarFecha('hasta')"
+                            aria-label="Quitar la fecha de término (sin límite)"
+                            class="absolute inset-y-0 right-0 flex items-center rounded-r-lg px-2.5 text-gris-texto transition-colors
+                            hover:text-negro-texto focus:outline-none focus-visible:ring-2 focus-visible:ring-azul"
+                        >
+                            <i data-lucide="x" class="h-4 w-4"></i>
+                        </button>
                     </div>
                 </div>
             </div>
+            <p class="mt-2 text-xs text-gris-texto">Una fecha vacía no limita ese extremo.</p>
             <p id="error-periodo" x-show="errorPeriodo" x-cloak x-text="errorPeriodo" role="alert" class="mt-2 text-xs text-rojo"></p>
         </article>
 
@@ -93,7 +107,7 @@
                 <i data-lucide="clock" class="h-5 w-5 text-azul"></i>
                 Frecuencia de reportes
             </h3>
-            <p class="mt-1 hidden text-xs text-gris-texto lg:block">Cada cuánto tiempo se envía el reporte de alertas a los correos destinatarios</p>
+            <p class="mt-1 hidden text-xs text-gris-texto lg:block">Cada cuánto tiempo se envía por correo el reporte de alertas</p>
             <p class="mt-1 text-xs text-gris-texto lg:hidden">Envío del resumen de alertas por correo.</p>
 
             <div class="mt-3 space-y-3">
@@ -131,7 +145,7 @@
                             >
                         </div>
                     </div>
-                    <p id="dia-mes-ayuda" x-show="diaMesVisible" x-cloak class="mt-1.5 text-xs text-gris-texto">31 = último día de cada mes</p>
+                    <p id="dia-mes-ayuda" x-show="diaMesVisible" x-cloak class="mt-1.5 text-xs text-gris-texto">31 = fin de mes. Si el día no es hábil, el envío pasa al siguiente día hábil.</p>
                 </div>
             </div>
         </article>
@@ -140,15 +154,14 @@
     <!-- Columna derecha (desktop) -->
     <div class="contents lg:flex lg:flex-col lg:gap-4">
 
-        <!-- Destinatarios -->
-        <article class="order-2 rounded-lg border border-gris-claro bg-blanco-tarjeta p-4 shadow-sm">
+        <!-- Destinatarios generales: el backend todavía no los guarda (JS: SOPORTE.destinatariosGenerales) -->
+        <article x-show="soporta.destinatariosGenerales" x-cloak class="order-2 rounded-lg border border-gris-claro bg-blanco-tarjeta p-4 shadow-sm">
             <h3 class="flex items-center gap-2 text-base font-semibold text-negro-texto">
                 <i data-lucide="users" class="h-5 w-5 text-azul"></i>
                 Destinatarios
             </h3>
             <p class="mt-1 hidden text-xs text-gris-texto lg:block">Quién recibe los reportes de alerta por correo. Se pueden seleccionar roles, funcionarios específicos y correos externos</p>
 
-            <!-- TODO(backend): el modelo no guarda destinatarios generales (roles, funcionarios ni correos) -->
             <div class="mt-3 space-y-3">
                 {% include 'alertas/components/configuracion/grupo-destinatarios.html' with clave='roles' titulo='Por rol' icono='users' etiqueta='rol' %}
                 {% include 'alertas/components/configuracion/grupo-destinatarios.html' with clave='funcionarios' titulo='Por funcionario' icono='user' etiqueta='funcionario' %}

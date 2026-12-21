@@ -15,8 +15,8 @@
       - Si una librería externa no carga: sin Lucide no hay íconos (el texto sigue ahí), sin flatpickr las fechas
         pasan al selector nativo del navegador y sin SortableJS los niveles se reordenan con el teclado (desktop) o con
         los botones Subir / Bajar de las tarjetas (mobile).
-      - Guardar: el código de error del backend se traduce a un mensaje (MENSAJES_ERROR_GUARDADO). En el mock se
-        prueba abriendo la página con ?simular_error=<código>.
+      - Guardar: POST a la URL de data-url-guardar (la pone la plantilla) con la cabecera X-CSRFToken. El código de
+        error del backend se traduce a un mensaje (MENSAJES_ERROR_GUARDADO, mensajeDeError).
 
     Regla con Lucide: los íconos dinámicos se dibujan con refrescarIconos() (limitado a esta página)
     y NO deben llevar bindings de Alpine en el <i>: si hace falta, el binding va en un <span> envoltorio.
@@ -30,12 +30,15 @@ document.addEventListener('alpine:init', () => {
     const OPCION_DIARIO = [{ valor: 'todos', etiqueta: 'Todos los días hábiles' }];
     const DIAS_SEMANA = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes']
         .map((etiqueta, i) => ({ valor: i + 1, etiqueta }));
-    // TODO(backend): ConfigGeneral no distingue "primer/último día hábil" (solo guarda el día del mes, 1-31).
     const OPCIONES_MENSUAL = [
         { valor: 'primer_habil', etiqueta: 'Primer día hábil' },
         { valor: 'ultimo_habil', etiqueta: 'Último día hábil' },
         { valor: 'dia_mes', etiqueta: 'Día del mes' },
     ];
+
+    // Qué partes del contrato guarda hoy el backend (H15, alcance A: solo "Notificar a" por rol). Con `false` el control
+    // no se muestra y el estado lo manda vacío. Para activarlo, el backend debe guardarlo y aquí se cambia el valor.
+    const SOPORTE = { destinatariosGenerales: false, funcionariosPorNivel: false };
 
     // ---------- Niveles de umbral
     const MIN_NIVELES = 2;
@@ -88,16 +91,17 @@ document.addEventListener('alpine:init', () => {
     // ---------- Estados de error
     const MENSAJE_ERROR_CARGA = 'No se pudo cargar la configuración. Recarga la página; si el problema continúa, avisa a quien administra el sistema.';
     const MENSAJE_ERROR_GUARDADO = 'No se pudo guardar. Inténtalo de nuevo.';
-    // Mensaje de la barra según el `error` que devuelva el backend (ver CONTRATO_ALERTAS_CONFIG.md). Siguen el estilo de
-    // revisar_alerta (snake_case); sin_funcionario, sin_permiso y solicitud_invalida ya existen allá, el resto son una
-    // propuesta que el backend puede ajustar. Cualquier otro código usa MENSAJE_ERROR_GUARDADO.
+    // Mensaje de la barra según el `error` que devuelva el backend (alertas/views/configuracion.py). `sesion_vencida` lo
+    // arma este archivo cuando el servidor responde 403 sin JSON (token CSRF vencido). Cualquier otro código usa
+    // MENSAJE_ERROR_GUARDADO. nivel_en_uso y datos_invalidos se completan con el `detalle` (ver mensajeDeError).
     const MENSAJES_ERROR_GUARDADO = {
         sin_conexion: 'No hay conexión con el servidor. Revisa tu internet e inténtalo de nuevo.',
         sin_funcionario: 'No se pudo identificar tu sesión. Vuelve a iniciar sesión y guarda de nuevo.',
         sin_permiso: 'No tienes permiso para cambiar esta configuración.',
         solicitud_invalida: 'El servidor no entendió la solicitud. Recarga la página e inténtalo de nuevo.',
         datos_invalidos: 'El servidor rechazó algunos datos. Revisa los campos e inténtalo de nuevo.',
-        nivel_en_uso: 'No se puede eliminar un nivel que tiene alertas asociadas.',
+        nivel_en_uso: 'No se puede eliminar un nivel que tiene alumnos, historial o alertas asociados.',
+        sesion_vencida: 'La página quedó desactualizada. Recárgala e inténtalo de nuevo.',
         servidor: 'Ocurrió un error en el servidor. Inténtalo de nuevo en unos minutos.',
     };
     const ANUNCIO_RETARDO_MS = 60; // el aviso se vacía y se vuelve a escribir: así se lee aunque repita el anterior
@@ -122,7 +126,7 @@ document.addEventListener('alpine:init', () => {
     const leerDatos = () => {
         try {
             const datos = JSON.parse(document.getElementById('datos-config-alertas').textContent);
-            if (datosValidos(datos)) return { datos, errorCarga: '' };
+            if (datosValidos(datos)) return { datos: { ...datos, config: normalizarConfig(datos.config) }, errorCarga: '' };
             console.error('[configAlertas] los datos no tienen la forma esperada', datos);
         } catch (error) {
             console.error('[configAlertas] no se pudieron leer los datos', error);
@@ -178,6 +182,37 @@ document.addEventListener('alpine:init', () => {
     };
     const firmar = (valor) => JSON.stringify(canonico(valor));
 
+    // El backend entrega las fechas vacías del período como null; en el estado (y en los campos) son ''.
+    const normalizarConfig = (config) => {
+        const copia = clonar(config);
+        copia.periodo = { desde: copia.periodo.desde || '', hasta: copia.periodo.hasta || '' };
+        return copia;
+    };
+
+    const leerCookie = (nombre) => {
+        const par = document.cookie.split('; ').find((c) => c.startsWith(`${nombre}=`));
+        return par ? decodeURIComponent(par.slice(nombre.length + 1)) : '';
+    };
+
+    // Error de guardado: `codigo` es el `error` del JSON del backend (o sin_conexion / sesion_vencida / servidor) y
+    // `detalle` lo que haya mandado.
+    const fallaDeGuardado = (codigo, detalle) => Object.assign(new Error(codigo || 'No se pudo guardar'), { codigo, detalle });
+
+    // Texto de la barra para un error de guardado
+    const mensajeDeError = (error) => {
+        const codigo = error && error.codigo;
+        const detalle = (error && error.detalle) || {};
+        const base = MENSAJES_ERROR_GUARDADO[codigo] || MENSAJE_ERROR_GUARDADO;
+        if (codigo === 'nivel_en_uso' && Array.isArray(detalle.niveles) && detalle.niveles.length) {
+            const nombres = detalle.niveles.map((n) => `«${n.nombre}»`).join(', ');
+            return detalle.niveles.length === 1
+                ? `No se puede eliminar el nivel ${nombres}: tiene alumnos, historial o alertas asociados. Usa "Descartar" para recuperarlo y vuelve a guardar.`
+                : `No se pueden eliminar los niveles ${nombres}: tienen alumnos, historial o alertas asociados. Usa "Descartar" para recuperarlos y vuelve a guardar.`;
+        }
+        if (codigo === 'datos_invalidos' && detalle.mensaje) return `${base} (${detalle.campo}: ${detalle.mensaje})`;
+        return base;
+    };
+
     Alpine.data('configAlertas', () => {
         const { datos, errorCarga } = leerDatos();
         // Ids de los niveles creados en esta sesión: negativos hasta que el backend asigne el real
@@ -192,6 +227,7 @@ document.addEventListener('alpine:init', () => {
             estado: datos.config,
             catalogo: datos.catalogo,
             modos: MODOS,
+            soporta: { ...SOPORTE },
             // Últimos valores válidos, para restaurar un campo numérico que quedó vacío
             metaValida: datos.config.meta,
             diaMesValido: datos.config.frecuencia.dia_mes,
@@ -293,27 +329,43 @@ document.addEventListener('alpine:init', () => {
                     this.estado = clonar(guardado); // por si el backend normaliza algo (ej. ids de niveles nuevos)
                     this.anunciar('Configuración guardada.');
                 } catch (error) {
-                    this.errorGuardado = MENSAJES_ERROR_GUARDADO[error && error.codigo] || MENSAJE_ERROR_GUARDADO;
+                    this.errorGuardado = mensajeDeError(error);
                 } finally {
                     this.guardando = false;
                 }
             },
 
-            // TODO(backend): enviar `config` (misma forma que CONFIG_PRUEBA de la vista) y devolver lo guardado.
-            //   fetch(URL, { method: 'POST', headers: { 'Content-Type': 'application/json',
-            //                 'X-CSRFToken': <cookie csrftoken> }, body: JSON.stringify(config) })
-            //   Si responde con error, lanzar un Error con `codigo` = el `error` del JSON ({"ok": false, "error": "..."});
-            //   un fallo de red (fetch rechaza con TypeError) = codigo 'sin_conexion'. guardar() lo traduce a mensaje.
-            //   Niveles: los que no vengan en `niveles` se eliminan; los de id negativo son nuevos (el backend
-            //   asigna el id real y lo devuelve); el primer nivel siempre llega con desde = 0.
-            // Mock: simula la latencia y devuelve lo mismo. Borrar al conectar el backend.
+            // Envía el `config` completo y devuelve lo que quedó guardado (con los ids reales de los niveles nuevos).
+            //   Niveles: los que no vengan en `niveles` se eliminan; los de id negativo son nuevos; el primer nivel
+            //   siempre llega con desde = 0. Si falla lanza un Error con `codigo` (el `error` del JSON del backend,
+            //   'sin_conexion' si fetch rechaza, 'sesion_vencida' si un 403 no trae JSON, 'servidor' si la respuesta
+            //   no es la esperada) y `detalle`. guardar() lo traduce a mensaje.
             async enviarConfiguracion(config) {
-                await new Promise((resolver) => setTimeout(resolver, 600));
-                // Para probar el aviso de error: abrir la página con ?simular_error=servidor (o cualquier código de
-                // MENSAJES_ERROR_GUARDADO; sin valor o con uno desconocido sale el mensaje genérico)
-                const simulado = new URLSearchParams(window.location.search).get('simular_error');
-                if (simulado !== null) throw Object.assign(new Error('Error simulado'), { codigo: simulado });
-                return config;
+                const url = this.$root && this.$root.dataset ? this.$root.dataset.urlGuardar : '';
+                if (!url) throw fallaDeGuardado('servidor');
+                let respuesta;
+                try {
+                    respuesta = await fetch(url, {
+                        method: 'POST',
+                        credentials: 'same-origin',
+                        headers: { 'Content-Type': 'application/json', 'X-CSRFToken': leerCookie('csrftoken') },
+                        body: JSON.stringify(config),
+                    });
+                } catch (_) {
+                    throw fallaDeGuardado('sin_conexion');
+                }
+                let cuerpo = null;
+                try {
+                    cuerpo = await respuesta.json();
+                } catch (_) {
+                    cuerpo = null; // p. ej. la página de error CSRF, que es HTML
+                }
+                if (respuesta.ok && cuerpo && cuerpo.ok === true && datosValidos({ config: cuerpo.config, catalogo: this.catalogo })) {
+                    return normalizarConfig(cuerpo.config);
+                }
+                let codigo = cuerpo && typeof cuerpo.error === 'string' ? cuerpo.error : '';
+                if (!codigo) codigo = respuesta.status === 403 ? 'sesion_vencida' : (respuesta.ok || respuesta.status >= 500 ? 'servidor' : '');
+                throw fallaDeGuardado(codigo, cuerpo && cuerpo.detalle);
             },
 
             // ---------- Período de envío
@@ -323,7 +375,7 @@ document.addEventListener('alpine:init', () => {
                     // Sin flatpickr (CDN caído): el campo pasa a ser el selector de fecha nativo del navegador
                     el.type = 'date';
                     el.value = this.estado.periodo[campo];
-                    el.addEventListener('change', () => { if (el.value) this.estado.periodo[campo] = el.value; });
+                    el.addEventListener('change', () => { this.estado.periodo[campo] = el.value; });
                     this.$watch(`estado.periodo.${campo}`, (iso) => { if (el.value !== iso) el.value = iso; });
                     return;
                 }
@@ -333,7 +385,7 @@ document.addEventListener('alpine:init', () => {
                     defaultDate: aFecha(this.estado.periodo[campo]),
                     disableMobile: true, // mismo calendario con tema en mobile, no el nativo
                     onChange: ([fecha]) => {
-                        if (fecha) this.estado.periodo[campo] = aIso(fecha);
+                        this.estado.periodo[campo] = fecha ? aIso(fecha) : '';
                     },
                 });
                 // Si el estado cambia desde afuera (Descartar, Guardar), reflejarlo sin disparar onChange
@@ -343,9 +395,15 @@ document.addEventListener('alpine:init', () => {
                 });
             },
 
+            // Una fecha vacía no limita ese extremo: solo se compara si están las dos
             get errorPeriodo() {
                 const { desde, hasta } = this.estado.periodo;
-                return desde > hasta ? 'La fecha de inicio no puede ser posterior a la de término.' : '';
+                return desde && hasta && desde > hasta ? 'La fecha de inicio no puede ser posterior a la de término.' : '';
+            },
+
+            // Vacía una fecha del período (sin límite en ese extremo); el campo se actualiza con el $watch de iniciarFecha
+            limpiarFecha(campo) {
+                this.estado.periodo[campo] = '';
             },
 
             // ---------- Destinatarios
@@ -509,7 +567,7 @@ document.addEventListener('alpine:init', () => {
                 while (nombres.includes(`nivel ${numero}`)) numero++;
                 const usados = niveles.map((n) => n.color);
                 niveles.push({
-                    id: --idTemporal, // TODO(backend): un id negativo = nivel nuevo; el backend devuelve el real al guardar
+                    id: --idTemporal, // un id negativo = nivel nuevo; el backend devuelve el real al guardar
                     nombre: `Nivel ${numero}`,
                     desde: Math.round((niveles[niveles.length - 1].desde + 100) / 2),
                     color: FAMILIAS_COLOR.find((c) => !usados.includes(c)) || FAMILIAS_COLOR[0],
@@ -531,7 +589,8 @@ document.addEventListener('alpine:init', () => {
 
             // El nivel anterior absorbe el rango (su "Hasta" pasa a ser el "Desde" del que seguía).
             // Si se elimina el primero, el siguiente pasa a empezar en 0.
-            // TODO(backend): un nivel con alertas asociadas puede no ser eliminable; definir qué responde el guardado.
+            // Un nivel con alumnos, historial o alertas no se puede eliminar: el guardado responde 409 nivel_en_uso
+            // y la barra avisa cuál (mensajeDeError).
             // `boton` es el botón de eliminar: al desaparecer su fila el foco pasa al cuadro de color del nivel que ocupa
             // ese lugar (o del último). Es un botón: no abre el teclado virtual y nunca queda deshabilitado.
             eliminarNivel(i, boton) {
@@ -1009,8 +1068,8 @@ document.addEventListener('alpine:init', () => {
 
             // -- Destinatarios: "Notificar a" (roles y funcionarios del nivel) y los "+" de Destinatarios usan lo mismo.
             // `destinoMenu` es el objeto con las listas de ids que el menú modifica.
-            // TODO(backend): "Notificar a" por funcionario no existe en el modelo (solo EstadoNotificaRol, por rol);
-            //   los destinatarios generales (roles, funcionarios y correos) tampoco se guardan hoy.
+            // El backend solo guarda "Notificar a" por rol: los funcionarios por nivel y los destinatarios generales
+            // están apagados con SOPORTE (sus controles no se muestran).
             get destinoMenu() {
                 switch (this.menu.tipo) {
                     case 'notificar': return this.nivelMenu ? this.nivelMenu.notificar : null;

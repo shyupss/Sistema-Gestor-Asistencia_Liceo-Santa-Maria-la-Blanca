@@ -31,11 +31,11 @@
             <p x-show="!catalogo.roles.length" x-cloak class="px-1.5 py-1 text-xs text-gris-texto">No hay roles disponibles.</p>
         </section>
 
-        <!-- Separador entre las dos secciones (solo en "Notificar a") -->
-        <div x-show="menu.tipo === 'notificar'" class="border-t border-gris-claro" aria-hidden="true"></div>
+        <!-- Separador entre las dos secciones (solo en "Notificar a", si el backend guarda funcionarios por nivel) -->
+        <div x-show="menu.tipo === 'notificar' && soporta.funcionariosPorNivel" class="border-t border-gris-claro" aria-hidden="true"></div>
 
-        <!-- Por funcionario -->
-        <section x-show="menu.tipo !== 'rol'">
+        <!-- Por funcionario: en "Notificar a" solo si soporta.funcionariosPorNivel (hoy el backend guarda solo roles) -->
+        <section x-show="menu.tipo === 'funcionario' || (menu.tipo === 'notificar' && soporta.funcionariosPorNivel)">
             <h3 class="mb-1.5 flex items-center gap-2 text-sm font-semibold text-negro-texto">
                 <i data-lucide="user" class="h-4 w-4 text-azul"></i>
                 Por funcionario
