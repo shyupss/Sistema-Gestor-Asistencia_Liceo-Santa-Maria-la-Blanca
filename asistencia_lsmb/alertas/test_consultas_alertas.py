@@ -364,6 +364,21 @@ class AlertasPorCursoTests(ConsultasBase):
             niveles, {leve.pk: "atencion", intermedio.pk: "atencion", grave.pk: "critico"},
         )
 
+    def test_una_alerta_en_un_estado_que_dejo_de_emitir_conserva_su_nivel(self):
+        # El estado más grave deja de emitir pero conserva una alerta vigente; el leve sigue emitiendo.
+        en_grave = self._caso(self.c1a, self.grave)
+        en_leve = self._caso(self.c1a, self.leve)
+        Estado.objects.filter(pk=self.grave.pk).update(es_no_ideal=False)
+        niveles = {a.pk: a.nivel for _, alertas in alertas_por_curso(self.periodo) for a in alertas}
+        self.assertEqual(niveles, {en_grave.pk: "critico", en_leve.pk: "atencion"})
+
+    def test_sin_estados_que_emitan_el_nivel_sale_de_las_alertas_vigentes(self):
+        en_grave = self._caso(self.c1a, self.grave)
+        en_leve = self._caso(self.c1a, self.leve)
+        Estado.objects.filter(es_no_ideal=True).update(es_no_ideal=False)
+        niveles = {a.pk: a.nivel for _, alertas in alertas_por_curso(self.periodo) for a in alertas}
+        self.assertEqual(niveles, {en_grave.pk: "critico", en_leve.pk: "atencion"})
+
     def test_el_umbral_sale_del_catalogo_y_no_de_las_alertas_presentes(self):
         leve = self._caso(self.c1a, self.leve)  # existe un no ideal más bajo, sin alertas
         [(_, [alerta])] = alertas_por_curso(self.periodo)

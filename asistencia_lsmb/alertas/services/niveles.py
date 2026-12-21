@@ -20,8 +20,10 @@ def nivel_alerta(estado, umbral_critico):
 
     'critico' es el estado no ideal con el menor umbral_minimo del catálogo
     (si es el único no ideal, también es 'critico'); los demás son 'atencion'.
-    Solo debe llamarse con estados que tienen es_no_ideal=True. Si
-    umbral_critico es None (no hay estados no ideales) devuelve 'atencion'.
+    Debe llamarse con estados que tienen es_no_ideal=True, o con el de una alerta
+    que sigue vigente aunque su estado ya no emita alerta (ver
+    alertas_por_curso, que ajusta el umbral para ese caso). Si umbral_critico es
+    None (no hay estados no ideales) devuelve 'atencion'.
     """
     if umbral_critico is not None and estado.umbral_minimo <= umbral_critico:
         return "critico"

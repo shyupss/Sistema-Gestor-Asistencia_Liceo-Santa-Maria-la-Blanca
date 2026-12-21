@@ -238,6 +238,23 @@ class ReconciliarAlertasTests(CierresBase):
         self.assertEqual(self._reconciliar(), _conteo_reconciliacion(recuperada=1))
         self._assert_cerrada(alerta, "recuperado")
 
+    def test_no_cierra_la_alerta_de_un_estado_que_dejo_de_emitir_si_el_alumno_sigue_en_ese_estado(self):
+        alumno = self._alumno(1)
+        self._matricula(alumno, self.periodo)
+        self._estado_alumno(alumno, self.bajo)
+        alerta = self._alerta(alumno, estado=self.bajo, revisada=True)
+        Estado.objects.filter(pk=self.bajo.pk).update(es_no_ideal=False)
+        self.assertEqual(self._reconciliar(), _conteo_reconciliacion(sin_cambio=1))
+        self._assert_vigente(alerta)
+
+    def test_no_crea_alertas_para_un_estado_que_dejo_de_emitir(self):
+        alumno = self._alumno(1)
+        self._matricula(alumno, self.periodo)
+        self._estado_alumno(alumno, self.bajo)
+        Estado.objects.filter(pk=self.bajo.pk).update(es_no_ideal=False)
+        self.assertEqual(self._reconciliar(), _conteo_reconciliacion(sin_cambio=1))
+        self.assertFalse(Alerta.objects.exists())
+
     def test_no_crea_alertas_en_periodos_terminados_ni_sin_matricula_activa(self):
         terminado = self._periodo(self.hoy.year - 1, fin=self.hoy - UN_DIA)
         en_terminado, sin_matricula = self._alumno(1), self._alumno(2)

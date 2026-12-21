@@ -1,8 +1,14 @@
 """Motor de alertas: mantiene la alerta vigente de un alumno en un período al día con su estado.
 
-Hay una alerta vigente (fecha_cierre nula) mientras el estado del alumno es no
-ideal (Estado.es_no_ideal); el índice único uq_alerta_vigente_alumno_periodo
-garantiza que no haya dos. No depende de nombres de estados.
+Se crea una alerta (fecha_cierre nula = vigente) cuando el alumno entra a un
+estado no ideal (Estado.es_no_ideal, "emite alerta"); el índice único
+uq_alerta_vigente_alumno_periodo garantiza que no haya dos. La alerta se cierra
+cuando el estado del alumno cambia (a uno ideal: recuperado; a otro no ideal:
+cambio de estado), o cuando termina el período o la matrícula.
+
+Apagar "emite alerta" en un estado solo frena las alertas NUEVAS de ese estado:
+las que ya estaban vigentes siguen abiertas mientras el alumno siga en él. No
+depende de nombres de estados.
 """
 from django.db import IntegrityError, transaction
 from django.db.models import Exists, OuterRef
@@ -104,13 +110,15 @@ def _aplicar(alumno, periodo, estado, ahora):
             return CREADA
         return SIN_CAMBIO
 
+    if vigente.estado_id == estado.pk:
+        # Aunque esté revisada y aunque el Estado ya no sea no ideal: apagar "emite
+        # alerta" no cierra las vigentes; se cierran cuando el alumno cambia de estado.
+        return SIN_CAMBIO
+
     if not estado.es_no_ideal:
-        # Incluye un Estado editado a ideal. Se cierra aunque esté revisada.
+        # El alumno pasó a un estado que no emite alerta. Se cierra aunque esté revisada.
         cerrar_alerta(vigente, MOTIVO_RECUPERADO, ahora)
         return RECUPERADA
-
-    if vigente.estado_id == estado.pk:
-        return SIN_CAMBIO  # aunque esté revisada
 
     if not _puede_crear(alumno, periodo, hoy):
         return SIN_CAMBIO  # no se puede reemplazar: la vigente queda sin tocar
@@ -186,9 +194,11 @@ def reconciliar_alertas(periodo=None, ahora=None):
     """Sincroniza la alerta de cada EstadoAlumno de los períodos no terminados (fecha_fin >= hoy).
 
     Sirve de backfill (crea las alertas que faltan) y de red de seguridad (cierra
-    las que ya no corresponden). `periodo` (instancia o id) la limita a ese
-    período; si ya terminó, no hace nada. Recorre en orden de id y cada alumno
-    se sincroniza en su propia transacción; una excepción se propaga.
+    las que ya no corresponden, porque el alumno cambió de estado). No cierra las
+    de un estado que dejó de emitir alerta mientras el alumno siga en él.
+    `periodo` (instancia o id) la limita a ese período; si ya terminó, no hace
+    nada. Recorre en orden de id y cada alumno se sincroniza en su propia
+    transacción; una excepción se propaga.
     Idempotente. Devuelve {"creada": n, "cambio_estado": n, "recuperada": n, "sin_cambio": n}.
     """
     ahora = ahora or timezone.now()

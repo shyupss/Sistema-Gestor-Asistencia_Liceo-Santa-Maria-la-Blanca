@@ -1,10 +1,16 @@
-{% with c=alerta.nivel.color %}
-<article class="flex flex-col rounded-lg border border-gris-iconos border-l-[6px] border-l-{{ c }} bg-blanco-tarjeta shadow-sm">
+{% comment %}
+    Clases de color: alerta.nivel.clases (clases_tarjeta, alertas/services/colores_nivel.py). `gris` no tiene los tonos DEFAULT,
+    fondo ni oscuro en la paleta y ahí se resuelve con un gris legible. Son clases dinámicas: el CDN de Tailwind las genera
+    porque aparecen en el HTML ya renderizado.
+    Sin nivel anterior (alerta creada sin historial de cambios) se omite la línea "Anterior → Actual".
+{% endcomment %}
+{% with c=alerta.nivel.clases %}
+<article class="flex flex-col rounded-lg border border-gris-iconos border-l-[6px] {{ c.borde }} bg-blanco-tarjeta shadow-sm">
     <!-- Header de la tarjeta -->
     <div class="flex items-center justify-between gap-3 border-b border-gris-claro px-3 py-2.5">
         <div class="flex min-w-0 items-center gap-2.5">
-            <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-{{ c }}-claro">
-                <i data-lucide="triangle-alert" class="h-5 w-5 text-{{ c }}"></i>
+            <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg {{ c.icono_fondo }}">
+                <i data-lucide="triangle-alert" class="h-5 w-5 {{ c.icono }}"></i>
             </span>
             <div class="min-w-0">
                 <a href="{% url 'perfil_alumno' alerta.alumno.id %}?tab=alertas&next={{ request.get_full_path|urlencode }}"
@@ -16,7 +22,7 @@
                 </p>
             </div>
         </div>
-        <span class="inline-flex shrink-0 items-center rounded-full bg-{{ c }}-fondo px-2.5 py-0.5 text-xs font-medium text-{{ c }}-oscuro">
+        <span class="inline-flex shrink-0 items-center rounded-full {{ c.insignia_fondo }} px-2.5 py-0.5 text-xs font-medium {{ c.insignia_texto }}">
             {{ alerta.nivel.nombre }}
         </span>
     </div>
@@ -28,10 +34,12 @@
             <i data-lucide="calendar" class="h-3.5 w-3.5"></i>
             {{ alerta.fecha|date:"d/m/Y" }}
         </p>
-        <p class="flex items-center gap-1.5 text-xs font-medium text-{{ c }}-oscuro">
+        {% if alerta.nivel_anterior %}
+        <p class="flex items-center gap-1.5 text-xs font-medium {{ c.insignia_texto }}">
             <i data-lucide="trending-down" class="h-3.5 w-3.5"></i>
             {{ alerta.nivel_anterior }} &rarr; {{ alerta.nivel.nombre }}
         </p>
+        {% endif %}
     </div>
 
     <!-- Botón ver perfil -->

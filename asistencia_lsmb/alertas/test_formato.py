@@ -58,6 +58,26 @@ class FormatearPorcentajeTests(SimpleTestCase):
                 self.assertEqual(_formato().formatear_porcentaje(1234.56), "1234,6 %")
 
 
+class FormatearPorcentajeCortoTests(SimpleTestCase):
+    def test_enteros_sin_decimal_y_con_decimal_solo_si_hace_falta(self):
+        casos = {
+            72: "72%",
+            Decimal("72.00"): "72%",
+            Decimal("72.50"): "72,5%",
+            40.05: "40,1%",
+            100: "100%",
+            0: "0%",
+            Decimal("99.95"): "100%",
+            Decimal("7.04"): "7%",
+        }
+        for valor, esperado in casos.items():
+            with self.subTest(valor=valor):
+                self.assertEqual(_formato().formatear_porcentaje_corto(valor), esperado)
+
+    def test_none_es_sin_datos(self):
+        self.assertEqual(_formato().formatear_porcentaje_corto(None), "sin datos")
+
+
 class FormatearNivelTests(SimpleTestCase):
     def test_etiquetas_de_los_dos_niveles(self):
         self.assertEqual(_formato().formatear_nivel("critico"), "Crítico")
