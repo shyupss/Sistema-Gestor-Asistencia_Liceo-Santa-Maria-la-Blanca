@@ -9,7 +9,4 @@ def pagina_principal(request):
         'mensaje': '¡Hola equipo! Bienvenidos a nuestro primer proyecto.',
         'tecnologias': ['Django', 'PostgreSQL', 'TailwindCSS']
     }
-    return render(request, 'inicio/index.html', contexto)
-
-def pagina_segunda(request):
-    return render (request, 'inicio/segunda.html')
+    return render(request, 'inicio/base.html', contexto)
