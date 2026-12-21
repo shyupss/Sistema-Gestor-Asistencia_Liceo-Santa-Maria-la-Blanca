@@ -10,7 +10,10 @@ El contrato con el front está en claude/CONTRATO_ALERTAS_CONFIG.md. Este módul
 Lo que todavía no se guarda:
 - Destinatarios generales y funcionarios de "notificar a": si llegan con contenido se rechazan (ConfigInvalida), no
   se ignoran en silencio. El front los oculta y los envía vacíos.
-- `periodo` y `frecuencia.mensual_tipo`: se validan, pero aún no tienen dónde guardarse.
+
+El `periodo` es la ventana de los envíos programados (ConfigGeneral.periodo_envio_desde/hasta, vacío = sin límite) y
+`frecuencia.mensual_tipo` dice cómo se elige el día del envío mensual. Como el `config` es el estado completo, si
+`periodo` no viene se entiende que no hay ventana.
 
 Reglas que conviene recordar:
 - Los niveles que ya no vienen en `niveles` se eliminan, salvo que tengan alumnos, historial o alertas
@@ -39,8 +42,7 @@ MAX_NIVELES = 8
 MAX_NOMBRE = Estado._meta.get_field("nombre").max_length
 COLORES = {valor for valor, _ in Estado.COLORES}
 MODOS = {valor for valor, _ in ConfigGeneral.MODOS}
-MENSUAL_TIPOS = ("primer_habil", "ultimo_habil", "dia_mes")
-MENSUAL_TIPO_ACTUAL = "dia_mes"  # el único que hoy se puede guardar
+MENSUAL_TIPOS = {valor for valor, _ in ConfigGeneral.MENSUALES}
 
 # Nombre provisorio para que dos niveles puedan intercambiar el suyo en un mismo guardado (Estado.nombre es único).
 PREFIJO_TEMPORAL = "~tmp~"
@@ -88,12 +90,15 @@ def serializar_config():
     general = ConfigGeneral.obtener()
     niveles = Estado.objects.order_by("umbral_minimo", "pk").prefetch_related("roles_notificados")
     return {
-        "periodo": {"desde": None, "hasta": None},
+        "periodo": {
+            "desde": general.periodo_envio_desde.isoformat() if general.periodo_envio_desde else None,
+            "hasta": general.periodo_envio_hasta.isoformat() if general.periodo_envio_hasta else None,
+        },
         "destinatarios": {"roles": [], "funcionarios": [], "correos": []},
         "frecuencia": {
             "modo": general.modo,
             "dia_semana": general.dia_semana_envio,
-            "mensual_tipo": MENSUAL_TIPO_ACTUAL,
+            "mensual_tipo": general.mensual_tipo,
             "dia_mes": general.dia_mes_envio,
         },
         "meta": general.meta_asistencia,
@@ -377,9 +382,15 @@ def _aplicar_general(general, config):
     general.modo = frecuencia["modo"]
     general.dia_semana_envio = frecuencia["dia_semana"]
     general.dia_mes_envio = frecuencia["dia_mes"]
+    general.mensual_tipo = frecuencia["mensual_tipo"]
+    general.periodo_envio_desde = config["periodo"]["desde"]
+    general.periodo_envio_hasta = config["periodo"]["hasta"]
     general.meta_asistencia = config["meta"]
     # `activa` y `hora_envio` no están en la pantalla: se conservan.
-    general.save(update_fields=["modo", "dia_semana_envio", "dia_mes_envio", "meta_asistencia"])
+    general.save(update_fields=[
+        "modo", "dia_semana_envio", "dia_mes_envio", "mensual_tipo",
+        "periodo_envio_desde", "periodo_envio_hasta", "meta_asistencia",
+    ])
 
 
 def guardar_config(datos, ahora=None):

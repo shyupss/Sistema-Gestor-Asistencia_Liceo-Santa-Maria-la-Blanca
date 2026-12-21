@@ -2,7 +2,7 @@ import datetime
 
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
-from django.db.models import Q
+from django.db.models import F, Q
 from django.db.models.functions import Lower
 from django.utils import timezone
 
@@ -229,9 +229,18 @@ class ConfigGeneral(models.Model):
     - diario: cada día hábil. Si el día no es hábil, se salta (no se pospone).
     - semanal: el día de la semana `dia_semana_envio`. Si no es hábil, pasa al
       siguiente día hábil.
-    - mensual: el día del mes `dia_mes_envio` (1 a 31). Si el mes no tiene ese
-      día, se usa el último día del mes; y si ese día no es hábil, pasa al
-      siguiente día hábil.
+    - mensual: según `mensual_tipo`:
+        * dia_mes: el día del mes `dia_mes_envio` (1 a 31). Si el mes no tiene
+          ese día, se usa el último día del mes; y si ese día no es hábil, pasa
+          al siguiente día hábil (que puede caer en el mes siguiente).
+        * primer_habil: el primer día hábil del mes.
+        * ultimo_habil: el último día hábil del mes (se busca hacia atrás desde
+          el último día; no se pasa al mes siguiente).
+
+    La ventana `periodo_envio_desde`/`periodo_envio_hasta` (ambas opcionales;
+    vacía = sin límite) acota solo los envíos programados: uno cuya fecha de
+    envío cae fuera de la ventana no se manda. No reemplaza al Periodo académico
+    ni afecta al envío manual.
     """
     MODO_DIARIO = 'diario'
     MODO_SEMANAL = 'semanal'
@@ -240,6 +249,15 @@ class ConfigGeneral(models.Model):
         (MODO_DIARIO, 'Diario'),
         (MODO_SEMANAL, 'Semanal'),
         (MODO_MENSUAL, 'Mensual'),
+    ]
+
+    MENSUAL_DIA_MES = 'dia_mes'
+    MENSUAL_PRIMER_HABIL = 'primer_habil'
+    MENSUAL_ULTIMO_HABIL = 'ultimo_habil'
+    MENSUALES = [
+        (MENSUAL_DIA_MES, 'Día del mes'),
+        (MENSUAL_PRIMER_HABIL, 'Primer día hábil'),
+        (MENSUAL_ULTIMO_HABIL, 'Último día hábil'),
     ]
 
     id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
@@ -253,7 +271,12 @@ class ConfigGeneral(models.Model):
     dia_mes_envio = models.PositiveSmallIntegerField(
         default=1, validators=[MinValueValidator(1), MaxValueValidator(31)]
     )
+    # Solo para modo mensual: dia_mes usa dia_mes_envio; los otros dos lo ignoran.
+    mensual_tipo = models.CharField(max_length=12, choices=MENSUALES, default=MENSUAL_DIA_MES)
     hora_envio = models.TimeField(default=datetime.time(16, 0))
+    # Ventana de los envíos programados; vacío = sin límite por ese lado.
+    periodo_envio_desde = models.DateField(null=True, blank=True)
+    periodo_envio_hasta = models.DateField(null=True, blank=True)
     # Meta de asistencia (%). Entera a propósito: los servicios la devuelven en
     # dicts que se serializan a JSON y Decimal rompería json.dumps.
     meta_asistencia = models.PositiveSmallIntegerField(
@@ -277,6 +300,19 @@ class ConfigGeneral(models.Model):
             models.CheckConstraint(
                 condition=Q(dia_mes_envio__gte=1, dia_mes_envio__lte=31),
                 name='ck_config_general_dia_mes',
+            ),
+            # Los valores deben coincidir con MENSUALES.
+            models.CheckConstraint(
+                condition=Q(mensual_tipo__in=['dia_mes', 'primer_habil', 'ultimo_habil']),
+                name='ck_config_general_mensual_tipo',
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(periodo_envio_desde__isnull=True)
+                    | Q(periodo_envio_hasta__isnull=True)
+                    | Q(periodo_envio_desde__lte=F('periodo_envio_hasta'))
+                ),
+                name='ck_config_general_ventana_envio',
             ),
             models.CheckConstraint(
                 condition=Q(meta_asistencia__gte=0, meta_asistencia__lte=100),

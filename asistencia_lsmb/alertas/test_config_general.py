@@ -222,3 +222,120 @@ class MigracionModoTests(TransactionTestCase):
         with self.assertRaises(IntegrityError):
             with transaction.atomic():
                 Config.objects.filter(pk=1).update(frecuencia_dias=0)
+
+
+class MensualYVentanaTests(TestCase):
+    def test_la_fila_existente_queda_como_siempre(self):
+        config = ConfigGeneral.obtener()
+        self.assertEqual(config.mensual_tipo, "dia_mes")
+        self.assertEqual((config.periodo_envio_desde, config.periodo_envio_hasta), (None, None))
+
+    def test_los_tres_tipos_mensuales_son_validos(self):
+        config = ConfigGeneral.obtener()
+        for tipo in ("dia_mes", "primer_habil", "ultimo_habil"):
+            with self.subTest(tipo=tipo):
+                config.mensual_tipo = tipo
+                config.full_clean()
+                config.save()
+                self.assertEqual(ConfigGeneral.obtener().mensual_tipo, tipo)
+
+    def test_un_tipo_desconocido_falla_en_full_clean_y_en_la_base(self):
+        config = ConfigGeneral.obtener()
+        config.mensual_tipo = "quincena"
+        with self.assertRaises(ValidationError):
+            config.full_clean()
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                ConfigGeneral.objects.filter(pk=1).update(mensual_tipo="quincena")
+        self.assertEqual(ConfigGeneral.obtener().mensual_tipo, "dia_mes")
+
+    def test_la_ventana_puede_estar_completa_o_con_un_solo_lado(self):
+        for desde, hasta in (
+            (datetime.date(2026, 3, 1), datetime.date(2026, 12, 1)),
+            (datetime.date(2026, 3, 1), None),
+            (None, datetime.date(2026, 12, 1)),
+            (datetime.date(2026, 3, 1), datetime.date(2026, 3, 1)),
+            (None, None),
+        ):
+            with self.subTest(desde=desde, hasta=hasta):
+                ConfigGeneral.objects.filter(pk=1).update(periodo_envio_desde=desde, periodo_envio_hasta=hasta)
+                config = ConfigGeneral.obtener()
+                self.assertEqual((config.periodo_envio_desde, config.periodo_envio_hasta), (desde, hasta))
+
+    def test_una_ventana_al_reves_se_rechaza_en_la_base(self):
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                ConfigGeneral.objects.filter(pk=1).update(
+                    periodo_envio_desde=datetime.date(2026, 12, 1), periodo_envio_hasta=datetime.date(2026, 3, 1),
+                )
+        config = ConfigGeneral.obtener()
+        self.assertEqual((config.periodo_envio_desde, config.periodo_envio_hasta), (None, None))
+
+
+class MigracionMensualVentanaTests(TransactionTestCase):
+    """La 0015 deja la fila existente como estaba (dia_mes, sin ventana) y es reversible."""
+
+    ANTERIOR = ("alertas", "0014_permiso_configurar_umbrales")
+    NUEVA = ("alertas", "0015_config_general_mensual_tipo_y_ventana")
+    TABLA = "alertas_configgeneral"
+    CAMPOS = {"mensual_tipo", "periodo_envio_desde", "periodo_envio_hasta"}
+    CONSTRAINTS = {"ck_config_general_mensual_tipo", "ck_config_general_ventana_envio"}
+
+    def _destino(self, nodo_alertas):
+        grafo = MigrationExecutor(connection).loader.graph
+        deshechas = {
+            nodo
+            for hijo in grafo.node_map[nodo_alertas].children
+            if hijo[0] == "alertas"
+            for nodo in grafo.backwards_plan(hijo)
+        }
+        otras = [n for n in grafo.leaf_nodes() if n[0] != "alertas" and n not in deshechas]
+        return otras + [nodo_alertas]
+
+    def _migrar(self, nodo_alertas):
+        destino = self._destino(nodo_alertas)
+        executor = MigrationExecutor(connection)
+        executor.migrate(destino)
+        return executor.loader.project_state(destino).apps
+
+    def _restaurar(self):
+        executor = MigrationExecutor(connection)
+        executor.migrate(executor.loader.graph.leaf_nodes())
+
+    def _columnas(self):
+        with connection.cursor() as cursor:
+            return {c.name for c in connection.introspection.get_table_description(cursor, self.TABLA)}
+
+    def _constraints(self):
+        with connection.cursor() as cursor:
+            return set(connection.introspection.get_constraints(cursor, self.TABLA))
+
+    def test_hacia_adelante_conserva_la_fila_y_no_pone_ventana(self):
+        self.addCleanup(self._restaurar)
+        apps = self._migrar(self.ANTERIOR)
+        self.assertFalse(self.CAMPOS & self._columnas())
+        apps.get_model("alertas", "ConfigGeneral").objects.update_or_create(pk=1, defaults={
+            "activa": False, "modo": "mensual", "dia_mes_envio": 15, "meta_asistencia": 80,
+        })
+
+        apps = self._migrar(self.NUEVA)
+        config = apps.get_model("alertas", "ConfigGeneral").objects.get(pk=1)
+        self.assertEqual(config.mensual_tipo, "dia_mes")
+        self.assertEqual((config.periodo_envio_desde, config.periodo_envio_hasta), (None, None))
+        self.assertEqual((config.activa, config.modo, config.dia_mes_envio, config.meta_asistencia), (False, "mensual", 15, 80))
+        self.assertLessEqual(self.CAMPOS, self._columnas())
+        self.assertLessEqual(self.CONSTRAINTS, self._constraints())
+
+    def test_hacia_atras_quita_los_campos_y_los_constraints(self):
+        self.addCleanup(self._restaurar)
+        apps = self._migrar(self.NUEVA)
+        # TransactionTestCase vacía las tablas entre tests: la fila se crea aquí.
+        apps.get_model("alertas", "ConfigGeneral").objects.update_or_create(pk=1, defaults={
+            "modo": "diario", "mensual_tipo": "ultimo_habil", "periodo_envio_desde": datetime.date(2026, 3, 1),
+        })
+
+        apps = self._migrar(self.ANTERIOR)
+        self.assertFalse(self.CAMPOS & self._columnas())
+        self.assertFalse(self.CONSTRAINTS & self._constraints())
+        self.assertEqual(apps.get_model("alertas", "ConfigGeneral").objects.get(pk=1).modo, "diario")
+

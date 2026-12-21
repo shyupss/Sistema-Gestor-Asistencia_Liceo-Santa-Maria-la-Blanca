@@ -15,6 +15,7 @@ from django.utils import timezone
 
 from alertas.models import ConfigGeneral, EnvioProgramado, Notificacion
 from alertas.services import envio_programado as programado
+from alertas.services import programacion_envio
 from alertas.services.programacion_envio import dia_de_semana
 from alertas.test_envio_alertas import BackendQueFalla, EnvioBase
 
@@ -130,6 +131,50 @@ class CuandoNoTocaTests(ProgramadoBase):
         resultado = self._correr()
         self.assertEqual(resultado["estado"], programado.PROCESADO)
         self.assertEqual(self._envio().fecha_programada, self.momento)
+
+
+class VentanaDeEnvioTests(ProgramadoBase):
+    """Con la configuración real: un envío cuya fecha cae fuera de la ventana no se manda."""
+
+    def setUp(self):
+        super().setUp()
+        # La base fija el momento programado con un mock; aquí se necesita el cálculo real, con la ventana.
+        parche = mock.patch.object(programado, "ultimo_envio_programado", programacion_envio.ultimo_envio_programado)
+        parche.start()
+        self.addCleanup(parche.stop)
+        self.fecha = timezone.localtime(self.momento).date()
+        self.dia = datetime.timedelta(days=1)
+
+    def _configurar(self, desde=None, hasta=None):
+        ConfigGeneral.objects.update_or_create(pk=1, defaults={
+            "activa": True, "modo": ConfigGeneral.MODO_DIARIO, "hora_envio": timezone.localtime(self.momento).time(),
+            "periodo_envio_desde": desde, "periodo_envio_hasta": hasta,
+        })
+
+    def _assert_no_envia(self):
+        self.assertEqual(self._correr()["estado"], programado.SIN_ENVIO_PENDIENTE)
+        self.assertEqual((EnvioProgramado.objects.count(), mail.outbox), (0, []))
+
+    def test_sin_ventana_se_envia(self):
+        self._configurar()
+        self.assertEqual(self._correr()["estado"], programado.PROCESADO)
+
+    def test_dentro_de_la_ventana_se_envia(self):
+        self._configurar(desde=self.fecha - self.dia, hasta=self.fecha + self.dia)
+        self.assertEqual(self._correr()["estado"], programado.PROCESADO)
+        self.assertEqual(len(mail.outbox), 1)
+
+    def test_los_limites_cuentan_como_dentro(self):
+        self._configurar(desde=self.fecha, hasta=self.fecha)
+        self.assertEqual(self._correr()["estado"], programado.PROCESADO)
+
+    def test_antes_de_que_empiece_la_ventana_no_se_envia(self):
+        self._configurar(desde=self.fecha + self.dia)
+        self._assert_no_envia()
+
+    def test_despues_de_que_termina_la_ventana_no_se_envia(self):
+        self._configurar(hasta=self.fecha - self.dia)
+        self._assert_no_envia()
 
 
 class FallosYReintentosTests(ProgramadoBase):

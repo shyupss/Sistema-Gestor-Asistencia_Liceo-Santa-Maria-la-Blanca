@@ -301,6 +301,21 @@ class SerializarTests(ConfigBase):
         self.assertEqual(config["frecuencia"], {"modo": "mensual", "dia_semana": 3, "mensual_tipo": "dia_mes", "dia_mes": 15})
         self.assertEqual(config["meta"], 88)
 
+    def test_el_tipo_mensual_y_la_ventana_salen_de_config_general(self):
+        ConfigGeneral.objects.filter(pk=1).update(
+            mensual_tipo="ultimo_habil",
+            periodo_envio_desde=datetime.date(2026, 3, 2), periodo_envio_hasta=datetime.date(2026, 12, 18),
+        )
+        config = serializar_config()
+        self.assertEqual(config["frecuencia"]["mensual_tipo"], "ultimo_habil")
+        self.assertEqual(config["periodo"], {"desde": "2026-03-02", "hasta": "2026-12-18"})
+
+    def test_la_ventana_puede_salir_con_un_solo_lado(self):
+        ConfigGeneral.objects.filter(pk=1).update(periodo_envio_desde=datetime.date(2026, 3, 2))
+        self.assertEqual(serializar_config()["periodo"], {"desde": "2026-03-02", "hasta": None})
+        ConfigGeneral.objects.filter(pk=1).update(periodo_envio_desde=None, periodo_envio_hasta=datetime.date(2026, 12, 18))
+        self.assertEqual(serializar_config()["periodo"], {"desde": None, "hasta": "2026-12-18"})
+
     def test_lo_que_todavia_no_se_guarda_sale_vacio(self):
         config = serializar_config()
         self.assertEqual(config["periodo"], {"desde": None, "hasta": None})
@@ -363,6 +378,65 @@ class GuardarTests(ConfigBase):
             (general.modo, general.dia_semana_envio, general.dia_mes_envio, general.meta_asistencia),
             ("mensual", 3, 15, 90),
         )
+
+    def test_guarda_el_tipo_mensual(self):
+        for tipo in ("primer_habil", "ultimo_habil", "dia_mes"):
+            with self.subTest(tipo=tipo):
+                config = self._config()
+                config["frecuencia"] = {"modo": "mensual", "dia_semana": 3, "mensual_tipo": tipo, "dia_mes": 15}
+                respuesta = guardar_config(config, ahora=self.ahora)
+                self.assertEqual(ConfigGeneral.obtener().mensual_tipo, tipo)
+                self.assertEqual(respuesta["frecuencia"]["mensual_tipo"], tipo)
+
+    def test_guarda_la_ventana_de_envio(self):
+        config = self._config()
+        config["periodo"] = {"desde": "2026-03-02", "hasta": "2026-12-18"}
+        respuesta = guardar_config(config, ahora=self.ahora)
+        general = ConfigGeneral.obtener()
+        self.assertEqual((general.periodo_envio_desde, general.periodo_envio_hasta),
+                         (datetime.date(2026, 3, 2), datetime.date(2026, 12, 18)))
+        self.assertEqual(respuesta["periodo"], {"desde": "2026-03-02", "hasta": "2026-12-18"})
+
+    def test_la_ventana_se_guarda_con_un_solo_lado(self):
+        config = self._config()
+        config["periodo"] = {"desde": "2026-03-02", "hasta": ""}
+        guardar_config(config, ahora=self.ahora)
+        general = ConfigGeneral.obtener()
+        self.assertEqual((general.periodo_envio_desde, general.periodo_envio_hasta), (datetime.date(2026, 3, 2), None))
+
+    def test_una_ventana_vacia_o_ausente_quita_la_que_hubiera(self):
+        for vacia in ({"desde": "", "hasta": ""}, {"desde": None, "hasta": None}, {}, None, "ausente"):
+            with self.subTest(vacia=vacia):
+                ConfigGeneral.objects.filter(pk=1).update(
+                    periodo_envio_desde=datetime.date(2026, 3, 2), periodo_envio_hasta=datetime.date(2026, 12, 18),
+                )
+                config = self._config()
+                if vacia == "ausente":
+                    del config["periodo"]
+                else:
+                    config["periodo"] = vacia
+                guardar_config(config, ahora=self.ahora)
+                general = ConfigGeneral.obtener()
+                self.assertEqual((general.periodo_envio_desde, general.periodo_envio_hasta), (None, None))
+
+    def test_guardar_lo_mismo_que_se_leyo_no_cambia_la_ventana_ni_el_tipo(self):
+        ConfigGeneral.objects.filter(pk=1).update(
+            mensual_tipo="primer_habil",
+            periodo_envio_desde=datetime.date(2026, 3, 2), periodo_envio_hasta=datetime.date(2026, 12, 18),
+        )
+        antes = serializar_config()
+        guardar_config(self._config(), ahora=self.ahora)
+        self.assertEqual(serializar_config(), antes)
+
+    def test_la_ventana_y_el_tipo_no_tocan_la_hora_ni_si_esta_activo(self):
+        hora = datetime.time(9, 30)
+        ConfigGeneral.objects.filter(pk=1).update(activa=False, hora_envio=hora)
+        config = self._config()
+        config["frecuencia"]["mensual_tipo"] = "ultimo_habil"
+        config["periodo"] = {"desde": "2026-03-02", "hasta": "2026-12-18"}
+        guardar_config(config, ahora=self.ahora)
+        general = ConfigGeneral.obtener()
+        self.assertEqual((general.activa, general.hora_envio), (False, hora))
 
     def test_devuelve_lo_que_quedo_guardado(self):
         config = self._config()
@@ -913,6 +987,30 @@ class GuardarEndpointTests(VistaBase):
         self.assertEqual(cuerpo["config"], serializar_config())
         self.assertEqual(cuerpo["config"]["meta"], 80)
         self.assertEqual(self._recargar(self.n2).umbral_minimo, 70)
+
+    def test_el_tipo_mensual_y_la_ventana_hacen_el_viaje_de_ida_y_vuelta(self):
+        config = self._config()
+        config["frecuencia"] = {"modo": "mensual", "dia_semana": 1, "mensual_tipo": "ultimo_habil", "dia_mes": 1}
+        config["periodo"] = {"desde": "2026-03-02", "hasta": ""}
+        cuerpo = self._post(config).json()
+        self.assertTrue(cuerpo["ok"])
+        self.assertEqual(cuerpo["config"]["frecuencia"]["mensual_tipo"], "ultimo_habil")
+        self.assertEqual(cuerpo["config"]["periodo"], {"desde": "2026-03-02", "hasta": None})
+        general = ConfigGeneral.obtener()
+        self.assertEqual((general.mensual_tipo, general.periodo_envio_desde, general.periodo_envio_hasta),
+                         ("ultimo_habil", datetime.date(2026, 3, 2), None))
+        # La página vuelve a mostrar lo guardado.
+        self.assertEqual(self.client.get(reverse("alertas_configuracion")).context["datos_config"]["config"],
+                         cuerpo["config"])
+
+    def test_una_ventana_al_reves_no_guarda_nada(self):
+        config = self._config()
+        config["meta"] = 80
+        config["periodo"] = {"desde": "2026-12-18", "hasta": "2026-03-02"}
+        respuesta = self._post(config)
+        self.assertEqual(respuesta.status_code, 400)
+        general = ConfigGeneral.obtener()
+        self.assertEqual((general.meta_asistencia, general.periodo_envio_desde, general.periodo_envio_hasta), (75, None, None))
 
     def test_un_nivel_nuevo_vuelve_con_su_id_real(self):
         config = self._config()
