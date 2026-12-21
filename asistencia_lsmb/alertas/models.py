@@ -1,6 +1,7 @@
 import datetime
 
 from django.core.validators import MaxValueValidator, MinValueValidator
+from django.conf import settings
 from django.db import models
 from django.db.models import F, Q
 from django.db.models.functions import Lower
@@ -349,13 +350,18 @@ class EnvioProgramado(models.Model):
 
 
 class Cuenta(models.Model):
-    """Acceso de un funcionario al sistema. El correo vive solo en Funcionario.email.
-
-    El vínculo con el usuario de Django (Google OAuth) se agregará después.
-    """
+    """Acceso de un funcionario al sistema y vínculo con su identidad Google."""
     funcionario = models.OneToOneField(
         Funcionario, on_delete=models.PROTECT, related_name='cuenta'
     )
+    usuario = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='cuenta',
+    )
+    google_sub = models.CharField(max_length=255, unique=True, null=True, blank=True)
     rol = models.ForeignKey(Rol, on_delete=models.PROTECT, related_name='cuentas')
     activo = models.BooleanField(default=True)
     fecha_creacion = models.DateTimeField(auto_now_add=True)

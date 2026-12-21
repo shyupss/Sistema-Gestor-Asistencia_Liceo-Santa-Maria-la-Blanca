@@ -1,6 +1,7 @@
 """Endpoint de la campana del header: el funcionario ya vio sus alertas."""
 import json
 
+from django.contrib.auth.decorators import login_not_required
 from django.http import JsonResponse
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
@@ -34,6 +35,7 @@ def _leer_corte(request):
     return corte
 
 
+@login_not_required
 def campana_marcar_vistas(request):
     """POST /alertas/campana/vistas/: el funcionario actual vio las alertas hasta `corte`.
 

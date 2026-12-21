@@ -1,21 +1,15 @@
-"""Quién es el funcionario que hace la solicitud.
-
-Mientras no exista el login, el funcionario se toma del setting
-FUNCIONARIO_REVISOR_PRUEBA_EMAIL. Este es el único punto que se reemplazará
-cuando exista el login.
-"""
-from django.conf import settings
-
-from alertas.models import Funcionario
+"""Quién es el funcionario que hace la solicitud autenticada."""
 
 
 def funcionario_actual(request):
-    """Funcionario cuyo correo es FUNCIONARIO_REVISOR_PRUEBA_EMAIL (sin distinguir mayúsculas).
-
-    None si el setting está vacío o ningún funcionario tiene ese correo.
-    `request` no se usa todavía: lo usará el login.
-    """
-    correo = (settings.FUNCIONARIO_REVISOR_PRUEBA_EMAIL or "").strip()
-    if not correo:
+    """Devuelve el funcionario asociado a la sesión, o None si no tiene acceso activo."""
+    usuario = getattr(request, "user", None)
+    if usuario is None or not usuario.is_authenticated:
         return None
-    return Funcionario.objects.filter(email__iexact=correo).first()
+    try:
+        cuenta = usuario.cuenta
+    except AttributeError:
+        return None
+    if not cuenta.activo or not cuenta.funcionario.activo:
+        return None
+    return cuenta.funcionario

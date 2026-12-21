@@ -13,13 +13,17 @@ from alertas.models import (
     Alerta, Cargo, Cuenta, Estado, EstadoAlumno, Funcionario, FuncionarioCurso,
     HistorialEstadoAlumno, Rol,
 )
+from inicio.test_utils import autenticar_funcionario
 
 UN_DIA = datetime.timedelta(days=1)
 CORREO_TODOS = "todos@liceo.cl"
 CORREO_POCOS = "pocos@liceo.cl"
 
 
-@override_settings(FUNCIONARIO_REVISOR_PRUEBA_EMAIL=CORREO_TODOS)
+@override_settings(STORAGES={
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
+})
 class PaginaAlertasBase(TestCase):
     def setUp(self):
         self.ahora = timezone.now()
@@ -39,8 +43,11 @@ class PaginaAlertasBase(TestCase):
         pocos = Funcionario.objects.create(cargo=cargo, rut="20000000-2", nombre="Pocos", email=CORREO_POCOS)
         Cuenta.objects.create(funcionario=todos, rol=rol_todos)
         Cuenta.objects.create(funcionario=pocos, rol=rol_pocos)
+        self.funcionario_todos = todos
+        self.funcionario_pocos = pocos
         FuncionarioCurso.objects.create(funcionario=pocos, curso=self.c1a)
         self._ruts = itertools.count(1)
+        autenticar_funcionario(self.client, todos)
 
     def _caso(self, curso, estado, dias=0, porcentaje=50, anterior=None, nombre=None):
         n = next(self._ruts)
@@ -186,8 +193,8 @@ class FiltrosTests(PaginaAlertasBase):
                 self.assertEqual(len(self._ids(respuesta)), 2)
                 self.assertEqual(respuesta.context["curso_actual"], "todos")
 
-    @override_settings(FUNCIONARIO_REVISOR_PRUEBA_EMAIL=CORREO_POCOS)
     def test_un_funcionario_acotado_solo_ve_y_elige_sus_cursos(self):
+        autenticar_funcionario(self.client, self.funcionario_pocos)
         propia = self._caso(self.c1a, self.grave)
         self._caso(self.c4b, self.grave)
         respuesta = self._get(curso=self.c4b.pk)  # existe, pero no es de su alcance
@@ -214,17 +221,15 @@ class FiltrosTests(PaginaAlertasBase):
 
 
 class SinDatosTests(PaginaAlertasBase):
-    @override_settings(FUNCIONARIO_REVISOR_PRUEBA_EMAIL="")
-    def test_sin_funcionario_configurado_la_pagina_responde_vacia(self):
+    def test_sin_sesion_la_pagina_redirige_al_login(self):
         self._caso(self.c1a, self.grave)
+        self.client.logout()
         respuesta = self._get()
-        self.assertEqual(respuesta.status_code, 200)
-        self.assertEqual(self._ids(respuesta), [])
-
-    @override_settings(FUNCIONARIO_REVISOR_PRUEBA_EMAIL="nadie@liceo.cl")
-    def test_con_un_correo_que_no_es_de_ningun_funcionario_responde_vacia(self):
-        self._caso(self.c1a, self.grave)
-        self.assertEqual(self._ids(self._get()), [])
+        self.assertRedirects(
+            respuesta,
+            "/?next=/alertas/",
+            fetch_redirect_response=False,
+        )
 
     def test_sin_periodo_del_anio_la_pagina_responde_vacia(self):
         self._caso(self.c1a, self.grave)

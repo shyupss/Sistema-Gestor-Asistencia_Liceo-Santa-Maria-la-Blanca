@@ -7,7 +7,8 @@ from django.urls import reverse
 from django.utils import timezone
 
 from academico.models import Alumno, Curso, EstadoMatricula, Matricula, PeriodoAcademico
-from alertas.models import Alerta, Estado
+from alertas.models import Alerta, Cargo, Cuenta, Estado, Funcionario, Rol
+from inicio.test_utils import autenticar_funcionario
 from monitoreo.services.filtro_service import (
     calcular_actividad_reciente,
     resolver_filtros_actividad_reciente,
@@ -71,6 +72,14 @@ class AlertaTests(TestCase):
     })
     def test_ficha_del_alumno_muestra_la_alerta_como_sistema(self):
         self._alerta()
+        funcionario = Funcionario.objects.create(
+            cargo=Cargo.objects.create(nombre="Inspector"),
+            rut="33333333-3",
+            nombre="Inspector",
+            email="inspector@liceo.cl",
+        )
+        Cuenta.objects.create(funcionario=funcionario, rol=Rol.objects.create(nombre="Inspector"))
+        autenticar_funcionario(self.client, funcionario)
         respuesta = self.client.get(reverse("perfil_alumno", args=[self.alumno.pk]), {"tab": "alertas"})
         self.assertEqual(respuesta.status_code, 200)
         self.assertContains(respuesta, "Pendiente de revisión · Sistema")
