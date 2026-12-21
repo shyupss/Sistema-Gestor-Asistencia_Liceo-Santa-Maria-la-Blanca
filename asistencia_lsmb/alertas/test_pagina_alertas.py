@@ -248,4 +248,6 @@ class ConsultasTests(PaginaAlertasBase):
             self._caso((self.c1a, self.c4b)[i % 2], (self.grave, self.leve)[i % 2], anterior=self.bien)
         self.assertEqual(self._contar(), pocas)
         self.assertEqual(self._contar(page=2), pocas)
-        self.assertLessEqual(pocas, 16)
+        # Lo importante es que no crezca con las alertas. El tope incluye las consultas de la campana del header
+        # (≈8: funcionario, período, alcance, conteo, lista, estados y cursos).
+        self.assertLessEqual(pocas, 20)

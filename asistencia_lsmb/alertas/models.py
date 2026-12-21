@@ -4,6 +4,7 @@ from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.db.models import Q
 from django.db.models.functions import Lower
+from django.utils import timezone
 
 
 class Cargo(models.Model):
@@ -19,6 +20,9 @@ class Funcionario(models.Model):
     nombre = models.CharField(max_length=100)
     email = models.EmailField(max_length=100)
     activo = models.BooleanField(default=True)
+    # Hasta cuándo vio las alertas en la campana del header (services/campana_service.py): una alerta creada después de
+    # esta marca es "nueva". No es la revisión formal (Alerta.revisada).
+    alertas_vistas_hasta = models.DateTimeField(default=timezone.now, editable=False)
 
     class Meta:
         constraints = [
