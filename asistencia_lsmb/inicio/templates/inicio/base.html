@@ -1,21 +1,126 @@
-{% extends 'base.html' %}
+{% load static %}
+<!DOCTYPE html>
+<html lang="es">
 
-{% block title %}Inicio{% endblock %}
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Iniciar sesión · Liceo Santa María la Blanca</title>
+    <link rel="shortcut icon" href="{% static 'img/favicon.ico' %}" type="image/x-icon">
 
-{% block content %}
-    <div class="bg-white p-8 rounded-lg shadow-md text-center">
-        <!-- Imprimimos las variables que enviamos desde views.py -->
-        <h1 class="text-3xl font-bold text-azul mb-4">Hola Mundo</h1>
-        <p class="text-gray-700 mb-2">Esta es la 1ra pagina</p>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="{% static 'js/tailwind.config.js' %}"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link
+        href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Lora:ital,wght@0,400..700;1,400..700&display=swap"
+        rel="stylesheet">
+    <!-- Google Sans para el botón de conectar con google -->
+    <link href="https://fonts.googleapis.com/css2?family=Google+Sans:wght@500&display=swap" rel="stylesheet">
+
+    <style>
+        .onda {
+            fill: none;
+            stroke: #5EB0FF;
+            stroke-width: 1.25;
+            vector-effect: non-scaling-stroke;
+            transform-box: fill-box;
+            transform-origin: center;
+        }
+        .onda:nth-child(1) { transform: scale(3.2); opacity: .16; }
+        .onda:nth-child(2) { transform: scale(5.5); opacity: .12; }
+        .onda:nth-child(3) { transform: scale(8);   opacity: .09; }
+        .onda:nth-child(4) { transform: scale(11);  opacity: .07; }
+        .onda:nth-child(5) { transform: scale(15);  opacity: .05; }
+        .onda:nth-child(6) { transform: scale(20);  opacity: .04; }
+
+        @keyframes onda {
+            from { transform: scale(1); }
+            to   { transform: scale(34); }
+        }
+        @media (prefers-reduced-motion: no-preference) {
+            .onda:nth-child(n) { --ciclo: 32s; opacity: .3; animation: onda var(--ciclo) linear infinite; }
+            .onda:nth-child(2) { animation-delay: calc(var(--ciclo) * -1 / 6); }
+            .onda:nth-child(3) { animation-delay: calc(var(--ciclo) * -2 / 6); }
+            .onda:nth-child(4) { animation-delay: calc(var(--ciclo) * -3 / 6); }
+            .onda:nth-child(5) { animation-delay: calc(var(--ciclo) * -4 / 6); }
+            .onda:nth-child(6) { animation-delay: calc(var(--ciclo) * -5 / 6); }
+        }
+    </style>
+</head>
+
+<body class="bg-azul-oscuro font-sans text-negro-texto antialiased lg:bg-blanco">
+
+    <div class="flex min-h-dvh flex-col lg:flex-row">
+
+        <!-- Panel de marca -->
+        <header class="relative isolate z-[1] flex flex-1 flex-col items-center justify-center overflow-hidden bg-azul-oscuro px-8 pb-[76px] pt-[72px] text-center lg:shrink-0 lg:grow-0 lg:basis-[46%] lg:px-14 lg:py-16">
+
+            <!-- Logo del liceo con animación de fondo -->
+            <div class="relative h-[72px] w-[72px] lg:h-[88px] lg:w-[88px]">
+                <svg aria-hidden="true" width="1" height="1" class="pointer-events-none absolute left-1/2 top-1/2 z-0 overflow-visible">
+                    <circle class="onda" r="30"/>
+                    <circle class="onda" r="30"/>
+                    <circle class="onda" r="30"/>
+                    <circle class="onda" r="30"/>
+                    <circle class="onda" r="30"/>
+                    <circle class="onda" r="30"/>
+                </svg>
+                <img src="{% static 'img/favicon.ico' %}" alt="Sello del Liceo Santa María la Blanca"
+                    class="relative z-10 h-full w-full rounded-full border-2 border-azul-suave object-contain">
+            </div>
+
+            <h1 class="relative z-10 mt-5 text-balance font-serif text-[30px] font-semibold leading-[37px] text-blanco lg:mt-7 lg:max-w-[460px] lg:text-[44px] lg:leading-[54px]">
+                Liceo Santa María la Blanca
+            </h1>
+            <div aria-hidden="true" class="relative z-10 my-4 h-[3px] w-10 rounded-sm bg-azul-brillante lg:my-6 lg:w-12"></div>
+            <p class="relative z-10 max-w-[300px] text-[15px] leading-[22px] text-azul-contraste lg:max-w-[340px] lg:text-lg lg:leading-[1.6875rem]">
+                Sistema de gestión de asistencia y alertas tempranas
+            </p>
+        </header>
+
+        <!-- Panel de acceso -->
+        <main class="relative z-[2] -mt-7 flex flex-col items-center rounded-t-[28px] bg-blanco px-6 pb-7 pt-8 shadow-[0_-8px_24px_rgba(8,30,56,0.25)] lg:mt-0 lg:flex-1 lg:rounded-none lg:px-12 lg:pb-8 lg:pt-16 lg:shadow-none">
+            <div class="w-full max-w-[420px] lg:my-auto">
+
+                <h2 class="text-2xl font-semibold leading-[1.875rem] text-negro-texto lg:text-3xl lg:leading-[2.375rem]">Iniciar sesión</h2>
+                <p class="mt-2 text-[15px] leading-[22px] text-gris-texto lg:mt-2.5 lg:text-base lg:leading-6">
+                    Ingrese con su cuenta de Google institucional para acceder al sistema.
+                </p>
+
+                {% if mensaje_login %}{% include 'inicio/components/mensaje-login.html' %}{% endif %}
+
+                {% include 'inicio/components/boton-google.html' %}
+
+                {# TODO: destino de "contacte al administrador" (correo o página). #}
+                {% if mensaje_login %}
+                <p class="mt-5 text-center text-sm leading-5 text-gris-texto">
+                    ¿Necesita acceso?
+                    <a href="{{ contacto_admin_url|default:'#' }}" class="inline-block max-w-full font-semibold text-azul underline underline-offset-2 hover:text-azul-oscuro">Contacte al administrador</a>
+                </p>
+                {% else %}
+                <div class="mt-5 flex items-start gap-3 rounded-xl bg-azul-claro p-4">
+                    <i data-lucide="shield-check" class="mt-px h-5 w-5 shrink-0 text-azul"></i>
+                    <p class="text-[13px] leading-[19px] text-azul-oscuro lg:text-sm lg:leading-5">
+                        Acceso restringido al personal autorizado del liceo. Si necesita acceso,
+                        <a href="{{ contacto_admin_url|default:'#' }}" class="whitespace-nowrap font-semibold text-azul underline underline-offset-2 hover:text-azul-oscuro">contacte al administrador</a>.
+                    </p>
+                </div>
+                {% endif %}
+            </div>
+
+            <footer class="mt-auto pt-6 text-center text-xs leading-[1.125rem] text-gris-texto lg:mt-0">
+                v1.0 - 2026 · Liceo Santa María la Blanca
+            </footer>
+        </main>
     </div>
 
-    <div class="flex flex-col items-center justify-center gap-1 mt-5">
-        <h1>Work in progress...</h1>
-        <div class="flex flex-col items-center justify-center gap-5 mt-1">
-            <a href="{% url 'alumnos' %}" class="bg-azul-fondo text-negro-texto border rounded-full p-4 pt-2 pb-2 hover:border-azul hover:text-gris-texto transition-colors">Ir a estudiantes</a>
-            <a href="{% url 'cursos' %}" class="bg-azul-fondo text-negro-texto border rounded-full p-4 pt-2 pb-2 hover:border-azul hover:text-gris-texto transition-colors">Ir a cursos</a>
-            <a href="{% url 'asistencia' %}" class="bg-azul-fondo text-negro-texto border rounded-full p-4 pt-2 pb-2 hover:border-azul hover:text-gris-texto transition-colors">Ir a asistencia</a>
-            <a href="{% url 'justificaciones' %}" class="bg-azul-fondo text-negro-texto border rounded-full p-4 pt-2 pb-2 hover:border-azul hover:text-gris-texto transition-colors">Ir a justificaciones</a>
-        </div>
-    </div>
-{% endblock %}
+    <script>
+        lucide.createIcons();
+    </script>
+</body>
+
+</html>

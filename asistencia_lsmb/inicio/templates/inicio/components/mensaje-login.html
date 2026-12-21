@@ -1,0 +1,8 @@
+<div role="alert" tabindex="-1" x-data x-init="$el.focus({ preventScroll: true })"
+    class="mt-5 flex items-start gap-3 rounded-xl border border-rojo-contraste bg-rojo-claro px-4 py-3.5 focus:outline-none">
+    <i data-lucide="circle-alert" class="mt-px h-5 w-5 shrink-0 text-rojo"></i>
+    <div class="min-w-0 break-words">
+        <p class="text-sm font-semibold leading-5 text-rojo-oscuro">{{ mensaje_login.titulo }}</p>
+        <p class="mt-1 text-[13px] leading-[19px] text-rojo-oscuro">{{ mensaje_login.texto }}</p>
+    </div>
+</div>
