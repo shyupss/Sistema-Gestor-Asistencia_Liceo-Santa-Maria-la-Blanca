@@ -71,7 +71,7 @@
 
                     <!-- Recuadro "Ver reporte completo" -->
                     <div class="hidden lg:flex items-center border-l border-gris-claro pl-6">
-                        <a href="#"
+                        <a href="{% url 'monitoreo' %}"
                             class="group flex-shrink-0 inline-flex items-center gap-1.5 whitespace-nowrap text-base font-semibold text-azul-oscuro
                             transition-all duration-200 ease-out hover:scale-105 origin-center active:scale-95">
                             <span>Ver reporte completo</span>
@@ -83,7 +83,7 @@
         </div>
         <!-- Enlace Reporte Movil -->
         <div class="lg:hidden flex justify-end mt-4 pt-4 border-t border-gris-ultraclaro">
-            <a href="#" class="group inline-flex items-center gap-1.5 text-sm font-semibold text-azul-oscuro transition-colors
+            <a href="{% url 'monitoreo' %}" class="group inline-flex items-center gap-1.5 text-sm font-semibold text-azul-oscuro
             transition-transform duration-200 ease-out hover:scale-105 origin-center active:scale-95">
                 <span>Ver reporte completo</span>
                 <i data-lucide="arrow-right" class="w-4 h-4"></i>
