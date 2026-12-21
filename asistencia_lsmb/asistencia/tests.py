@@ -17,7 +17,7 @@ from inicio.test_utils import crear_funcionario_autenticado
 
 class ModificarAsistenciaTests(TestCase):
 	def setUp(self):
-		crear_funcionario_autenticado(self.client)
+		self.sesion = crear_funcionario_autenticado(self.client)
 		periodo = PeriodoAcademico.objects.create(
 			anio=2026,
 			fecha_inicio=datetime.date(2026, 3, 1),
@@ -60,7 +60,6 @@ class ModificarAsistenciaTests(TestCase):
 		datos = {
 			"curso": self.curso.pk,
 			"fecha": self.fecha.isoformat(),
-			"funcionario": self.funcionario.pk,
 		}
 		if presentes:
 			datos["presentes"] = [str(self.alumno.pk)]
@@ -81,6 +80,27 @@ class ModificarAsistenciaTests(TestCase):
 		self.assertEqual(Paso_Lista.objects.count(), 1)
 		self.assertEqual(Asistencia_Alumnos.objects.count(), 1)
 		self.assertEqual(Asistencia_Alumnos.objects.get().tipo_asistencia, self.ausente)
+
+	def test_el_paso_de_lista_queda_a_nombre_de_quien_tiene_la_sesion(self):
+		self.client.post(reverse("registrar_asistencia"), self._datos(presentes=True))
+
+		self.assertEqual(Paso_Lista.objects.get().funcionario, self.sesion)
+
+	def test_ignora_un_funcionario_enviado_por_post(self):
+		datos = {**self._datos(presentes=True), "funcionario": self.funcionario.pk}
+
+		self.client.post(reverse("registrar_asistencia"), datos)
+
+		self.assertEqual(Paso_Lista.objects.get().funcionario, self.sesion)
+
+	def test_el_formulario_no_pide_funcionario_y_dice_quien_registra(self):
+		url = f"{reverse('registrar_asistencia')}?curso={self.curso.pk}&fecha={self.fecha.isoformat()}"
+
+		respuesta = self.client.get(url)
+
+		self.assertNotContains(respuesta, 'name="funcionario"')
+		self.assertContains(respuesta, "Registrando como")
+		self.assertContains(respuesta, self.sesion.nombre)
 
 	def test_ausencia_futura_usa_justificacion_aprobada(self):
 		estado_aprobada = Estados_Solicitud.objects.create(

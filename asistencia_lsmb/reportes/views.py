@@ -3,6 +3,7 @@ from django.http import FileResponse, HttpResponseBadRequest
 from django.shortcuts import render
 from django.utils import timezone
 
+from alertas.services.identidad import funcionario_actual
 from reportes.queries.reportes_query import obtener_periodos
 from reportes.models import ReporteGenerado
 from reportes.services.reportes_service import (
@@ -154,6 +155,7 @@ def generar_reporte(request):
             } == {curso.pk for curso in cursos},
         },
         estado="completado",
+        generado_por=funcionario_actual(request),
     )
     reporte.archivo.save(archivo.name, archivo, save=True)
 

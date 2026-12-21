@@ -43,8 +43,6 @@
             {% csrf_token %}
             <input type="hidden" name="curso" value="{{ curso.id }}">
             <input type="hidden" name="fecha" value="{{ fecha|date:'Y-m-d' }}">
-            {% with funcionario=funcionarios|first %}<input type="hidden" name="funcionario"
-                value="{{ funcionario.id }}">{% endwith %}
 
             <div class="sticky top-0 z-20 -mx-4 -mt-4 mb-4 rounded-t-2xl bg-blanco-tarjeta border-b border-gris-claro px-4 pb-3 pt-4 md:-mx-5 md:-mt-5 md:px-5 md:pt-5">
                 <div class="rounded-xl bg-gris-ultraclaro p-3">
@@ -60,6 +58,9 @@
                 </div>
             </div>
 
+            <p class="mb-3 text-xs text-gris-texto">
+                Registrando como <span class="font-semibold text-negro-texto">{{ funcionario.nombre }}</span>.
+            </p>
             <p class="mb-3 text-xs text-gris-texto">
                 Casilla marcada: presente. Sin marcar: ausente.
                 Las nuevas marcas de presente guardadas después de las 09:30 (hora de Chile) se registran como atrasado y cuentan como ausencia.

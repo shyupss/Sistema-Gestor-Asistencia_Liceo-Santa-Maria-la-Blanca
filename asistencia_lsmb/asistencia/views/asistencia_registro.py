@@ -1,4 +1,5 @@
 from django.contrib import messages
+from django.http import HttpResponseForbidden
 from django.db import transaction
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -6,7 +7,7 @@ from django.utils import timezone
 from urllib.parse import urlencode
 
 from academico.models import Curso
-from alertas.models import Funcionario
+from alertas.services.identidad import funcionario_actual
 from asistencia.constantes import TIPO_ATRASADO, TIPO_AUSENTE, TIPO_PRESENTE
 from asistencia.models import (
     Asistencia_Alumnos,
@@ -37,7 +38,10 @@ def pagina_registrar_asistencia(request):
         periodo__anio=fecha.year,
     ).order_by("nivel", "grupo")
     tipos_asistencia = list(obtener_tipos_asistencia())
-    funcionarios = Funcionario.objects.filter(activo=True).order_by("nombre")
+    # Quien pasa lista es quien tiene la sesión: no se acepta otro funcionario desde el formulario.
+    funcionario = funcionario_actual(request)
+    if funcionario is None:
+        return HttpResponseForbidden("Tu cuenta no tiene acceso para registrar asistencia.")
 
     curso = None
     alumnos = []
@@ -50,14 +54,9 @@ def pagina_registrar_asistencia(request):
         paso_lista = obtener_paso_lista(curso, fecha)
 
     if request.method == "POST":
-        funcionario_id = request.POST.get("funcionario")
-        if not curso or not funcionario_id:
-            errores_registro.append("Selecciona un curso y un funcionario.")
+        if not curso:
+            errores_registro.append("Selecciona un curso.")
         else:
-            funcionario = get_object_or_404(
-                funcionarios,
-                pk=funcionario_id,
-            )
             tipos = {tipo.nombre.casefold(): tipo for tipo in tipos_asistencia}
             tipo_presente = tipos.get(TIPO_PRESENTE)
             tipo_ausente = tipos.get(TIPO_AUSENTE)
@@ -202,7 +201,7 @@ def pagina_registrar_asistencia(request):
             "curso": curso,
             "alumnos": alumnos,
             "tipos_asistencia": tipos_asistencia,
-            "funcionarios": funcionarios,
+            "funcionario": funcionario,
             "fecha": fecha,
             "asistencias_guardadas": asistencias_guardadas,
             "total_alumnos": total_alumnos,

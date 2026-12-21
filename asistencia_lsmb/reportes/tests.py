@@ -25,7 +25,7 @@ from reportes.services.retencion import expirar_archivos_reportes
 
 class VistaPreviaReportesTests(TestCase):
     def setUp(self):
-        crear_funcionario_autenticado(self.client)
+        self.sesion = crear_funcionario_autenticado(self.client)
         self.periodo = PeriodoAcademico.objects.create(
             anio=2026,
             fecha_inicio=datetime.date(2026, 3, 1),
@@ -379,6 +379,7 @@ class VistaPreviaReportesTests(TestCase):
                 self.assertEqual(reporte.filtros["cursos_total"], 2)
                 self.assertFalse(reporte.filtros["todos_los_cursos"])
                 self.assertTrue(reporte.archivo.name.endswith(".xlsx"))
+                self.assertEqual(reporte.generado_por, self.sesion)
                 self.assertContains(
                     self.client.get(reverse("reportes")),
                     "1 de 2",
