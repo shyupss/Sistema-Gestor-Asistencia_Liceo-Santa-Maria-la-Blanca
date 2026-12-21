@@ -15,17 +15,23 @@ def usuario_para_funcionario(funcionario):
     return cuenta.usuario
 
 
-def crear_funcionario_autenticado(cliente, rut="88888888-8", email="sesion-de-prueba@example.com"):
-    """Funcionario con cuenta activa (rol sin permisos) y la sesión iniciada en `cliente`.
+def crear_funcionario_autenticado(
+    cliente, rut="88888888-8", email="sesion-de-prueba@example.com", permisos=(),
+):
+    """Funcionario con cuenta activa y la sesión iniciada en `cliente`.
 
-    Para las pruebas de vistas que no tratan de permisos: el sistema entero exige sesión.
+    Para las pruebas de vistas que no tratan de permisos: el sistema entero exige sesión. El rol no tiene
+    permisos salvo los códigos de `permisos` (p. ej. ("cargar_datos",) para usar Administración).
     """
-    from alertas.models import Cargo, Cuenta, Funcionario, Rol
+    from alertas.models import Cargo, Cuenta, Funcionario, Permiso, Rol, RolPermiso
 
     cargo = Cargo.objects.get_or_create(nombre="Cargo de sesión de prueba")[0]
     rol = Rol.objects.create(nombre="Rol de sesión de prueba", alcance=Rol.ALCANCE_TODOS)
     funcionario = Funcionario.objects.create(cargo=cargo, rut=rut, nombre="Sesión de prueba", email=email)
     Cuenta.objects.create(funcionario=funcionario, rol=rol)
+    for codigo in permisos:
+        permiso, _ = Permiso.objects.get_or_create(codigo=codigo, defaults={"nombre": codigo})
+        RolPermiso.objects.create(rol=rol, permiso=permiso)
     autenticar_funcionario(cliente, funcionario)
     return funcionario
 

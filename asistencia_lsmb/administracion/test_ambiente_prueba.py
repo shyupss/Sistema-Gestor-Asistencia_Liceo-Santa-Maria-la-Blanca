@@ -167,13 +167,19 @@ class ServicioAmbientePruebaTests(TestCase):
         self.assertEqual(
             revisar.descripcion, "Permite revisar alertas y recibir notificaciones de alertas.",
         )
-        for permiso in Permiso.objects.exclude(codigo__in=("revisar_alertas", "configurar_umbrales")):
+        for permiso in Permiso.objects.exclude(
+            codigo__in=("revisar_alertas", "configurar_umbrales", "cargar_datos"),
+        ):
             with self.subTest(codigo=permiso.codigo):
                 self.assertEqual(permiso.descripcion, "(ficticio, sin efecto en el código)")
         # configurar_umbrales sí tiene efecto desde H15: la página y el guardado de la configuración lo exigen.
         umbrales = Permiso.objects.get(codigo="configurar_umbrales")
         self.assertEqual(umbrales.nombre, "Configurar umbrales")
         self.assertNotIn("ficticio", umbrales.descripcion)
+        # cargar_datos también tiene efecto: todas las vistas de Administración lo exigen.
+        cargar = Permiso.objects.get(codigo="cargar_datos")
+        self.assertEqual(cargar.nombre, "Cargar datos")
+        self.assertNotIn("ficticio", cargar.descripcion)
 
     def test_no_modifica_un_permiso_existente(self):
         Permiso.objects.create(codigo="revisar_alertas", nombre="Otro", descripcion="editado")
@@ -543,7 +549,7 @@ class HabilitacionAmbientePruebaTests(TestCase):
         _vaciar()
         _crear_niveles()
         # La sesión necesita un funcionario con cuenta (y su rol): cuenta como 1 en los conteos de roles y funcionarios.
-        crear_funcionario_autenticado(self.client)
+        crear_funcionario_autenticado(self.client, permisos=("cargar_datos",))
         self.url = reverse("preparar_ambiente_prueba")
 
     @override_settings(PERMITIR_AMBIENTE_PRUEBA=False)
@@ -565,8 +571,9 @@ class HabilitacionAmbientePruebaTests(TestCase):
         self.assertEqual([nivel for nivel, _ in mensajes], ["success"])
         texto = mensajes[0][1]
         self.assertIn("Ambiente de prueba listo", texto)
+        # La sesión de prueba ya trae el permiso cargar_datos (Administración lo exige): la vista crea los otros 4.
         for fragmento in (
-            "períodos: 1", "cursos: 12", "profesores jefe: 12", "roles: 6", "permisos: 5",
+            "períodos: 1", "cursos: 12", "profesores jefe: 12", "roles: 6", "permisos: 4",
             "funcionarios: 29", "cuentas: 29",
         ):
             with self.subTest(fragmento=fragmento):

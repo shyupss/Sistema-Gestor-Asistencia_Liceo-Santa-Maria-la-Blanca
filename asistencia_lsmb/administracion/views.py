@@ -32,6 +32,7 @@ from .services.carga_archivos import (
     validar_archivo_carga,
 )
 from .models import CargaDatos
+from .permisos import requiere_cargar_datos
 from academico.constantes import ESTADO_MATRICULA_VIGENTE, ESTADOS_MATRICULA
 from .tasks import procesar_carga_datos
 
@@ -89,6 +90,7 @@ def _clave_orden_natural(texto):
 
 # ─────────────────────────── Página principal ────────────────────────────────
 
+@requiere_cargar_datos
 def pagina_administracion(request):
     fecha_actual = timezone.now()
     anio_actual = fecha_actual.year
@@ -235,6 +237,7 @@ def pagina_administracion(request):
     )
 
 
+@requiere_cargar_datos
 def descargar_plantilla_carga(request, tipo):
     """Genera una plantilla XLSX con las columnas aceptadas por la carga masiva."""
     configuraciones = {
@@ -303,6 +306,7 @@ def descargar_plantilla_carga(request, tipo):
     return response
 
 
+@requiere_cargar_datos
 def estado_carga_datos(request, carga_id):
     carga = get_object_or_404(CargaDatos, pk=carga_id)
     if carga.estado == "error":
@@ -341,6 +345,7 @@ def estado_carga_datos(request, carga_id):
     })
 
 
+@requiere_cargar_datos
 def resultado_carga_datos(request, carga_id):
     carga = get_object_or_404(CargaDatos, pk=carga_id)
     if carga.estado == "completada":
@@ -384,6 +389,7 @@ def resultado_carga_datos(request, carga_id):
     )
 
 
+@requiere_cargar_datos
 @require_POST
 def limpiar_datos_cargas_view(request):
     if request.POST.get("limpiar_cargas") != "LIMPIAR":
@@ -400,6 +406,7 @@ def limpiar_datos_cargas_view(request):
     return redirect("/administracion/?tab=carga_datos")
 
 
+@requiere_cargar_datos
 @require_POST
 def preparar_ambiente_prueba(request):
     if not settings.PERMITIR_AMBIENTE_PRUEBA:
@@ -437,6 +444,7 @@ def preparar_ambiente_prueba(request):
 
 # ─────────────────────────── Cargos y Periodos ───────────────────────────────
 
+@requiere_cargar_datos
 def crear_cargo(request):
     if request.method == "POST":
         form = CargoForm(request.POST)
@@ -457,6 +465,7 @@ def crear_cargo(request):
     })
 
 
+@requiere_cargar_datos
 def crear_periodo(request):
     if request.method == "POST":
         form = PeriodoForm(request.POST)
@@ -477,6 +486,7 @@ def crear_periodo(request):
     })
 
 
+@requiere_cargar_datos
 def editar_periodo(request, periodo_id):
     periodo = get_object_or_404(PeriodoAcademico, pk=periodo_id)
     if request.method == "POST":
@@ -497,6 +507,7 @@ def editar_periodo(request, periodo_id):
 
 # ─────────────────────────── Matrículas ──────────────────────────────────────
 
+@requiere_cargar_datos
 @transaction.atomic
 def matricular_alumno(request):
     if request.method == "POST":
@@ -580,6 +591,7 @@ def matricular_alumno(request):
     })
 
 
+@requiere_cargar_datos
 @transaction.atomic
 def editar_matricula(request, matricula_id):
     matricula = get_object_or_404(Matricula, pk=matricula_id, fecha_termino__isnull=True)
@@ -660,6 +672,7 @@ def editar_matricula(request, matricula_id):
     })
 
 
+@requiere_cargar_datos
 @require_POST
 @transaction.atomic
 def eliminar_alumnos(request):
@@ -686,6 +699,7 @@ def eliminar_alumnos(request):
 
 # ─────────────────────────── Cursos ──────────────────────────────────────────
 
+@requiere_cargar_datos
 def crear_curso(request):
     if request.method == "POST":
         form = CursoForm(request.POST)
@@ -702,6 +716,7 @@ def crear_curso(request):
     })
 
 
+@requiere_cargar_datos
 def editar_curso(request, curso_id):
     curso = get_object_or_404(Curso, pk=curso_id)
     if request.method == "POST":
@@ -722,6 +737,7 @@ def editar_curso(request, curso_id):
 
 # ─────────────────────────── Funcionarios ────────────────────────────────────
 
+@requiere_cargar_datos
 def crear_funcionario(request):
     if request.method == "POST":
         form = FuncionarioForm(request.POST)
@@ -738,6 +754,7 @@ def crear_funcionario(request):
     })
 
 
+@requiere_cargar_datos
 def editar_funcionario(request, funcionario_id):
     funcionario = get_object_or_404(Funcionario, pk=funcionario_id)
     if request.method == "POST":

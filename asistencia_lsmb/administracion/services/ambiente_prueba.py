@@ -1,7 +1,7 @@
 """Ambiente de prueba: deja el sistema listo para probar con un solo clic.
 
 En este orden, crea lo que falte:
-1. Permisos: revisar_alertas y cuatro ficticios (sin efecto en el código).
+1. Permisos: revisar_alertas, configurar_umbrales y cargar_datos (reales) y dos ficticios (sin efecto en el código).
 2. El período académico del año actual (1 de marzo a 31 de diciembre).
 3. Los 12 cursos de ese período: 1° a 4° medio, grupos A, B y C.
 4. Roles, cargos y funcionarios de prueba, cada funcionario con su cuenta
@@ -55,7 +55,11 @@ PERMISOS = {
     ),
     "ver_monitoreo": ("Ver monitoreo", FICTICIO),
     "gestionar_justificaciones": ("Gestionar justificaciones", FICTICIO),
-    "cargar_datos": ("Cargar datos", FICTICIO),
+    "cargar_datos": (
+        "Cargar datos",
+        "Permite usar el módulo de Administración: cargar planillas, matricular, "
+        "eliminar alumnos y gestionar cursos, funcionarios, cargos y períodos.",
+    ),
     "configurar_umbrales": (
         "Configurar umbrales",
         "Permite ver y cambiar la configuración de alertas: niveles, umbrales, "
