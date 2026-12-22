@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% load estilos_nivel %}
 
 {% block title %}Perfil de {{ curso.nivel_romano }}° Medio {{ curso.grupo }}{% endblock %}
 
@@ -20,12 +21,8 @@
                     </div>
                 </div>
                 <div class="text-right">
-                    <span class="inline-flex max-w-full rounded-full px-3 py-1 text-xs font-bold
-                        {% if estado_asistencia == 'Óptimo' or estado_asistencia == 'Optimo' %}bg-verde-fondo text-verde-oscuro
-                        {% elif estado_asistencia == 'Adecuado' %}bg-azul-fondo text-azul-oscuro
-                        {% elif estado_asistencia == 'Atención' or estado_asistencia == 'Alerta' %}bg-amarillo-fondo text-amarillo-oscuro
-                        {% elif estado_asistencia == 'Crítico' or estado_asistencia == 'Critico' %}bg-rojo-fondo text-rojo-oscuro
-                        {% else %}bg-gris-ultraclaro text-gris-texto{% endif %}">{{ estado_asistencia }}</span>
+                    {% estilo_nivel estado_asistencia as estilo %}
+                    <span class="inline-flex max-w-full rounded-full px-3 py-1 text-xs font-bold {{ estilo.insignia }}">{{ estado_asistencia }}</span>
                     <p class="text-2xl font-extrabold text-negro-texto">{% if porcentaje_asistencia is not None %}{{ porcentaje_asistencia }}%{% else %}-{% endif %}</p>
                     <p class="mt-1 text-xs text-gris-texto">Asistencia</p>
                 </div>
@@ -72,26 +69,30 @@
         </section>
 
         <section class="border-b border-gris-claro px-5 py-5 sm:px-8">
+            {% bloque_por_nivel niveles_asistencia as por_nivel %}
             <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <h2 class="font-bold text-azul-oscuro">Estudiantes por nivel de asistencia</h2>
+                <!-- "Sin datos" solo aparece si hay alumnos así -->
+                <div class="flex flex-wrap gap-1">
+                    {% for fila in por_nivel.sin_nivel %}
+                    <span class="whitespace-nowrap rounded-full bg-gris-claro px-2 py-0.5 text-xs font-semibold text-gris-texto">{{ fila.nombre }} · {{ fila.cantidad }}</span>
+                    {% endfor %}
+                </div>
             </div>
-            <div class="mx-auto grid max-w-4xl grid-cols-2 gap-2 sm:grid-cols-4">
-                {% for nivel, cuenta in niveles_asistencia.items %}
-                {% if nivel != 'Sin datos' and nivel != 'Sin configurar' %}
-                <div class="flex items-center justify-center rounded-lg border p-2.5
-                    {% if nivel == 'Óptimo' or nivel == 'Optimo' %}border-verde-fondo bg-verde-fondo text-verde-oscuro
-                    {% elif nivel == 'Adecuado' %}border-azul-fondo bg-azul-fondo text-azul-oscuro
-                    {% elif nivel == 'Atención' or nivel == 'Alerta' %}border-amarillo-fondo bg-amarillo-fondo text-amarillo-oscuro
-                    {% elif nivel == 'Crítico' or nivel == 'Critico' %}border-rojo-fondo bg-rojo-fondo text-rojo-oscuro
-                    {% endif %}">
-                    <div class="text-center leading-none">
-                        <span class="text-xl font-bold md:text-2xl">{{ cuenta }}</span>
-                        <p class="mt-1 text-xs font-medium md:text-sm">{{ nivel }}</p>
+            {% if por_nivel.niveles %}
+            <div class="mx-auto grid max-w-4xl gap-2 grid-cols-{{ por_nivel.columnas_movil }} sm:grid-cols-{{ por_nivel.columnas }}">
+                {% for fila in por_nivel.niveles %}
+                <div class="flex min-w-0 items-center justify-center rounded-lg p-2.5 {{ fila.estilo.insignia }}{% if not fila.cantidad %} opacity-50{% endif %}">
+                    <div class="min-w-0 text-center leading-none">
+                        <span class="text-xl font-bold md:text-2xl">{% if por_nivel.total %}{{ fila.cantidad }}{% else %}&mdash;{% endif %}</span>
+                        <p class="mt-1 break-words text-xs font-medium leading-tight md:text-sm">{{ fila.nombre }}</p>
                     </div>
                 </div>
-                {% endif %}
                 {% endfor %}
             </div>
+            {% else %}
+            {% include 'academico/components/sin-umbrales.html' with puede_configurar=por_nivel.puede_configurar %}
+            {% endif %}
         </section>
 
         {% include 'academico/perfiles/components/compartidos/justificaciones_resumen.html' %}

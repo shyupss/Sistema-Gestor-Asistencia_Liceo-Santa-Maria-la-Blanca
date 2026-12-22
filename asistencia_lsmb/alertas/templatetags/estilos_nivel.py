@@ -18,6 +18,7 @@ register = template.Library()
 
 ESTILO_GRIS = {
     "insignia": "bg-gris-claro text-gris-texto",
+    "texto": "text-gris-texto",
     "borde_izq": "border-l-gray-400",
     "rueda": "text-gris-texto",
     "borde": "border-gris-texto",
@@ -31,6 +32,7 @@ def estilo_de_color(color):
         return ESTILO_GRIS
     return {
         "insignia": f"bg-{color}-fondo text-{color}-oscuro",
+        "texto": f"text-{color}-oscuro",
         "borde_izq": f"border-l-{color}",
         "rueda": f"text-{color}",
         "borde": f"border-{color}",

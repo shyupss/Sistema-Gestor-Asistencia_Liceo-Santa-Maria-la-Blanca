@@ -67,18 +67,7 @@
                         {% endfor %}
                     </div>
                     {% else %}
-                    <!-- Sin umbrales configurados -->
-                    <div class="flex flex-col items-center gap-1 rounded-lg border border-dashed border-gris-iconos px-4 py-4 text-center">
-                        <i data-lucide="sliders-horizontal" class="h-5 w-5 text-gris-texto"></i>
-                        <p class="text-sm font-medium text-negro-texto">Aún no hay umbrales configurados</p>
-                        {% if por_nivel.puede_configurar %}
-                        <a href="{% url 'alertas_configuracion' %}"
-                            class="inline-flex items-center gap-1 text-sm font-semibold text-azul hover:text-azul-oscuro">
-                            Configurar umbrales
-                            <i data-lucide="arrow-right" class="h-4 w-4"></i>
-                        </a>
-                        {% endif %}
-                    </div>
+                    {% include 'academico/components/sin-umbrales.html' with puede_configurar=por_nivel.puede_configurar %}
                     {% endif %}
                 </div>
 

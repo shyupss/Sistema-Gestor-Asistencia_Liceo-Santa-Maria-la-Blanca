@@ -5,11 +5,13 @@
     Si `fila.puede_revisar`, la fila es un componente Alpine (`revisionAlerta`, alertas/js/revision_alerta.js): el botón abre un
     cuadro con la nota opcional y, al confirmar, la fila pasa a "Revisada por …" sin recargar. Sin eso, la fila es solo lectura.
 {% endcomment %}
+{% load estilos_nivel %}
 <article class="rounded-lg border border-gris-claro p-4" data-alerta-id="{{ fila.id }}"
     {% if fila.puede_revisar %}x-data="revisionAlerta({ url: '{% url 'alerta_revisar' fila.id %}', csrf: '{{ csrf }}', notaMaxima: {{ nota_maxima }} })"{% endif %}>
     <div class="flex items-center justify-between gap-2">
         <div class="flex flex-wrap items-center gap-2">
-            <p class="font-semibold text-negro-texto">{{ fila.estado }}</p>
+            {% estilo_nivel fila.estado as estilo %}
+            <p class="rounded-full px-2.5 py-0.5 text-sm font-semibold {{ estilo.insignia }}">{{ fila.estado }}</p>
             {% if fila.vigente %}
             <span class="rounded-full bg-azul-claro px-2 py-0.5 text-xs font-medium text-azul">Vigente</span>
             {% else %}

@@ -1,3 +1,4 @@
+{% load estilos_nivel %}
 <h2 class="mb-4 text-lg font-bold text-azul-oscuro">Historial de estados</h2>
 <div class="space-y-3">
     {% for cambio in historial_estados %}
@@ -10,9 +11,14 @@
                 Período {{ cambio.periodo.anio }}
             </span>
         </div>
-        <p class="mt-2 text-gris-texto">{{ cambio.estado_anterior.nombre|default:'Sin estado' }} 
-            <span class="px-2">→</span> 
-            <strong class="text-negro-texto">{{ cambio.estado_nuevo.nombre }}</strong></p>
+        {% estilo_nivel cambio.estado_anterior.nombre as anterior %}
+        {% estilo_nivel cambio.estado_nuevo.nombre as nuevo %}
+        <p class="mt-2 flex flex-wrap items-center gap-2">
+            <span class="rounded-full px-2.5 py-0.5 text-xs font-medium {{ anterior.insignia }}">{{ cambio.estado_anterior.nombre|default:'Sin estado' }}</span>
+            <span class="text-gris-texto" aria-hidden="true">→</span>
+            <span class="sr-only">cambió a</span>
+            <span class="rounded-full px-2.5 py-0.5 text-xs font-bold {{ nuevo.insignia }}">{{ cambio.estado_nuevo.nombre }}</span>
+        </p>
     </article>
     {% empty %}<p class="text-sm text-gris-texto">No hay cambios de estado registrados.</p>
     {% endfor %}

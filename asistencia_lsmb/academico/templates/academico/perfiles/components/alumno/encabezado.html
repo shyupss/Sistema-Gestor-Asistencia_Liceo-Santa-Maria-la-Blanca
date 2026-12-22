@@ -1,5 +1,6 @@
+{% load estilos_nivel %}
 <header class="border-b border-gris-claro bg-blanco-tarjeta px-5 py-6 sm:px-8">
-    <div class="grid grid-cols-[minmax(0,1fr)_5rem] items-center gap-4 sm:grid-cols-[minmax(0,1fr)_6rem]">
+    <div class="grid grid-cols-[minmax(0,1fr)_6rem] items-center gap-4 sm:grid-cols-[minmax(0,1fr)_auto]">
         <div class="flex min-w-0 items-center gap-3 sm:gap-4">
             <div
                 class="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full bg-white text-azul-oscuro">
@@ -22,13 +23,8 @@
             </div>
         </div>
         <div class="flex min-w-0 flex-col items-end justify-center text-right leading-none">
-            <span
-                class="inline-flex max-w-full truncate rounded-full px-3 py-1 text-xs font-bold
-                    {% if estado_actual.estado.nombre == 'Óptimo' or estado_actual.estado.nombre == 'Optimo' %}bg-verde-fondo text-verde-oscuro
-                    {% elif estado_actual.estado.nombre == 'Adecuado' %}bg-azul-fondo text-azul-oscuro
-                    {% elif estado_actual.estado.nombre == 'Atención' or estado_actual.estado.nombre == 'Alerta' %}bg-amarillo-fondo text-amarillo-oscuro
-                    {% elif estado_actual.estado.nombre == 'Crítico' or estado_actual.estado.nombre == 'Critico' %}bg-rojo-fondo text-rojo-oscuro
-                    {% else %}bg-gris-ultraclaro text-gris-texto{% endif %}">
+            {% estilo_nivel estado_actual.estado.nombre as estilo %}
+            <span class="inline-block max-w-full break-words rounded-xl px-2 py-1 text-center text-xs font-bold leading-tight sm:px-3 {{ estilo.insignia }}">
                 {{ estado_actual.estado.nombre|default:'Sin estado' }}
             </span>
             <p class="mt-2 text-2xl font-extrabold text-negro-texto">

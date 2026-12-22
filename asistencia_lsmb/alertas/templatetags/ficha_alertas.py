@@ -32,6 +32,8 @@ def lista_alertas_ficha(context, alertas, mostrar_alumno=False):
     hay_revisables = any(fila["puede_revisar"] for fila in filas)
     return {
         "filas": filas,
+        # Para que `estilo_nivel` consulte los colores una sola vez por página.
+        "request": request,
         "hay_revisables": hay_revisables,
         "nota_maxima": NOTA_MAXIMA,
         "mostrar_alumno": mostrar_alumno,
