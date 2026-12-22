@@ -114,8 +114,8 @@ ROLES = (
         ("revisar_alertas", "ver_monitoreo", "gestionar_justificaciones"),
         NOTIFICA_NO_IDEALES,
     ),
-    # Profesor jefe y Profesor comparten el cargo "Profesor": el formulario de
-    # curso solo ofrece como profesor jefe a funcionarios con ese cargo.
+    # Profesor jefe y Profesor comparten el cargo "Profesor", que queda marcado como "puede ser profesor jefe":
+    # el formulario de curso solo ofrece como jefe a funcionarios con un cargo así.
     RolPrueba(
         ROL_PROFESOR_JEFE, Rol.ALCANCE_SELECCIONADOS, CARGO_PROFESOR, len(NIVELES) * len(GRUPOS),
         ("revisar_alertas", "ver_monitoreo"),
@@ -182,7 +182,10 @@ def aviso_sin_estados(creados):
 
 
 def _cargo(nombre, creados):
-    cargo, creado = Cargo.objects.get_or_create(nombre__iexact=nombre, defaults={"nombre": nombre})
+    cargo, creado = Cargo.objects.get_or_create(
+        nombre__iexact=nombre,
+        defaults={"nombre": nombre, "puede_ser_profesor_jefe": nombre == CARGO_PROFESOR},
+    )
     creados["cargos"] += creado
     return cargo
 

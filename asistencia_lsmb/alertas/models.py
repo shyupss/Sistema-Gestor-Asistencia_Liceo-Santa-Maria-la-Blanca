@@ -10,6 +10,14 @@ from django.utils import timezone
 
 class Cargo(models.Model):
     nombre = models.CharField(max_length=100, unique=True)
+    # Rol que se propone al crear la cuenta de alguien con este cargo (la cuenta puede llevar otro). Es solo un valor
+    # inicial: no da permisos ni alcance por sí mismo.
+    rol_por_defecto = models.ForeignKey(
+        'Rol', null=True, blank=True, on_delete=models.SET_NULL, related_name='cargos_por_defecto',
+    )
+    # Quién aparece en el desplegable "Profesor jefe" del formulario de curso. Se decide por esta marca, no por el
+    # nombre del cargo.
+    puede_ser_profesor_jefe = models.BooleanField(default=False)
 
     def __str__(self):
         return self.nombre

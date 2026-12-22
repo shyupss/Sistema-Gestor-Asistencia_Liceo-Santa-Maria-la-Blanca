@@ -1,4 +1,5 @@
 from django import forms
+from django.db.models import Q
 from django.utils import timezone
 
 from academico.models import (
@@ -9,7 +10,7 @@ from academico.models import (
     Curso,
     PeriodoAcademico,
 )
-from alertas.models import Funcionario, Cargo
+from alertas.models import Funcionario, Cargo, Rol
 
 # Clases CSS reutilizables
 INPUT_CLASS = (
@@ -28,13 +29,22 @@ CHECKBOX_CLASS = "h-4 w-4 rounded border-gris-iconos text-azul focus:ring-azul"
 class CargoForm(forms.ModelForm):
     class Meta:
         model = Cargo
-        fields = ["nombre"]
+        fields = ["nombre", "rol_por_defecto", "puede_ser_profesor_jefe"]
         widgets = {
             "nombre": forms.TextInput(attrs={"class": INPUT_CLASS, "placeholder": "Ej: Profesor, Inspector, Directivo"}),
+            "rol_por_defecto": forms.Select(attrs={"class": SELECT_CLASS}),
+            "puede_ser_profesor_jefe": forms.CheckboxInput(attrs={"class": CHECKBOX_CLASS}),
         }
         labels = {
             "nombre": "Nombre del cargo",
+            "rol_por_defecto": "Rol por defecto",
+            "puede_ser_profesor_jefe": "Puede ser profesor jefe",
         }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["rol_por_defecto"].queryset = Rol.objects.order_by("nombre")
+        self.fields["rol_por_defecto"].empty_label = "— Ninguno —"
 
 
 class PeriodoForm(forms.ModelForm):
@@ -189,15 +199,14 @@ class CursoForm(forms.ModelForm):
         if not self.instance.pk:
             self.fields["periodo"].initial = periodo_actual.pk
 
-        # Mostrar funcionarios que sean Profesores (si existen) o todos los funcionarios si no hay filtro estricto
-        try:
-            cargo_profesor = Cargo.objects.get(nombre__iexact="Profesor")
-            self.fields["profesor_jefe"].queryset = Funcionario.objects.filter(
-                cargo=cargo_profesor, activo=True
-            ).order_by("nombre")
-        except Cargo.DoesNotExist:
-            self.fields["profesor_jefe"].queryset = Funcionario.objects.filter(activo=True).order_by("nombre")
-            
+        # Solo funcionarios activos con un cargo marcado "puede ser profesor jefe" (sin depender del nombre del cargo).
+        # Si no hay ninguno, la lista queda vacía. El jefe que el curso ya tiene sigue en la lista aunque haya dejado
+        # de calificar: si no, guardar el formulario le quitaría la jefatura sin avisar.
+        opciones = Q(activo=True, cargo__puede_ser_profesor_jefe=True)
+        if self.instance.profesor_jefe_id:
+            opciones |= Q(pk=self.instance.profesor_jefe_id)
+        self.fields["profesor_jefe"].queryset = Funcionario.objects.filter(opciones).order_by("nombre")
+
         self.fields["profesor_jefe"].required = False
         self.fields["profesor_jefe"].empty_label = "— Sin asignar —"
 

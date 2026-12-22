@@ -61,7 +61,9 @@ def _asegurar(email):
             raise AdminSistemaError(
                 f"El RUT reservado {RUT_ADMIN} ya lo usa otro funcionario: no se puede crear la cuenta {email}."
             )
-        cargo = Cargo.objects.filter(nombre__iexact=CARGO_ADMIN).first() or Cargo.objects.create(nombre=CARGO_ADMIN)
+        cargo = Cargo.objects.filter(nombre__iexact=CARGO_ADMIN).first() or Cargo.objects.create(
+            nombre=CARGO_ADMIN, rol_por_defecto=rol,
+        )
         funcionario = Funcionario.objects.create(cargo=cargo, rut=RUT_ADMIN, nombre=NOMBRE_ADMIN, email=email)
         cambios.append("funcionario creado")
     elif not funcionario.activo:

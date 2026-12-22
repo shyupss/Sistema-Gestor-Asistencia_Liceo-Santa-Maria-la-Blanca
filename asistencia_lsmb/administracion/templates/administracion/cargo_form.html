@@ -42,6 +42,26 @@
                     {% for error in form.nombre.errors %}<p class="mt-1 text-xs text-rojo">{{ error }}</p>{% endfor %}
                     <p class="mt-1 text-xs text-gris-texto">Ejemplos: Profesor, Inspector, Directivo, Secretario, Psicopedagogo.</p>
                 </div>
+
+                <!-- Rol por defecto -->
+                <div>
+                    <label for="{{ form.rol_por_defecto.id_for_label }}" class="mb-1.5 block text-sm font-medium text-negro-texto">
+                        {{ form.rol_por_defecto.label }}
+                    </label>
+                    {{ form.rol_por_defecto }}
+                    {% for error in form.rol_por_defecto.errors %}<p class="mt-1 text-xs text-rojo">{{ error }}</p>{% endfor %}
+                    <p class="mt-1 text-xs text-gris-texto">Rol que se propone al crear la cuenta de alguien con este cargo. No otorga permisos por sí solo.</p>
+                </div>
+
+                <!-- Puede ser profesor jefe -->
+                <div>
+                    <label class="flex items-center gap-2 text-sm font-medium text-negro-texto">
+                        {{ form.puede_ser_profesor_jefe }}
+                        {{ form.puede_ser_profesor_jefe.label }}
+                    </label>
+                    {% for error in form.puede_ser_profesor_jefe.errors %}<p class="mt-1 text-xs text-rojo">{{ error }}</p>{% endfor %}
+                    <p class="mt-1 text-xs text-gris-texto">Los funcionarios con este cargo aparecen en el desplegable "Profesor jefe" al crear o editar un curso.</p>
+                </div>
             </div>
 
             <div class="mt-6 flex items-center justify-end gap-3">

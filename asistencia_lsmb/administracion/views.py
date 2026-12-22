@@ -173,7 +173,7 @@ def pagina_administracion(request):
         .order_by("nombre")
     )
 
-    cargos = Cargo.objects.order_by("nombre")
+    cargos = Cargo.objects.select_related("rol_por_defecto").order_by("nombre")
     periodos = PeriodoAcademico.objects.order_by("-anio")
 
     carga_archivo = None

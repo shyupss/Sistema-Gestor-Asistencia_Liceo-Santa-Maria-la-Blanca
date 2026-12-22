@@ -333,6 +333,8 @@
                         <thead class="bg-gris-ultraclaro border-b border-gris-claro">
                             <tr>
                                 <th class="px-4 py-3 text-left font-semibold text-negro-texto">Nombre del cargo</th>
+                                <th class="px-4 py-3 text-left font-semibold text-negro-texto">Rol por defecto</th>
+                                <th class="px-4 py-3 text-left font-semibold text-negro-texto">Puede ser profesor jefe</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-gris-claro">
@@ -342,6 +344,8 @@
                                     <i data-lucide="award" class="h-4 w-4 text-azul"></i>
                                     {{ cargo.nombre }}
                                 </td>
+                                <td class="px-4 py-3 text-gris-texto">{{ cargo.rol_por_defecto|default:"—" }}</td>
+                                <td class="px-4 py-3 text-gris-texto">{% if cargo.puede_ser_profesor_jefe %}Sí{% else %}No{% endif %}</td>
                             </tr>
                             {% endfor %}
                         </tbody>

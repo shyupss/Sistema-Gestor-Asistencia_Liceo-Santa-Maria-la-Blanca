@@ -65,7 +65,10 @@
                     </label>
                     {{ form.profesor_jefe }}
                     {% for error in form.profesor_jefe.errors %}<p class="mt-1 text-xs text-rojo">{{ error }}</p>{% endfor %}
-                    <p class="mt-1 text-xs text-gris-texto">Solo se muestran funcionarios con cargo Profesor y activos.</p>
+                    <p class="mt-1 text-xs text-gris-texto">Solo se muestran funcionarios activos cuyo cargo puede ser profesor jefe.</p>
+                    {% if not form.profesor_jefe.field.queryset.exists %}
+                    <p class="mt-1 text-xs text-rojo">No hay funcionarios disponibles: marca un cargo como "Puede ser profesor jefe" en Administración → Cargos.</p>
+                    {% endif %}
                 </div>
 
             </div>

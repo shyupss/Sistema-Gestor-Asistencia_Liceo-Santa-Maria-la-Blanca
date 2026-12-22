@@ -18,7 +18,6 @@ from .models import (
     RolPermiso,
 )
 
-admin.site.register(Cargo)
 admin.site.register(Funcionario)
 admin.site.register(Estado)
 admin.site.register(Alerta)
@@ -33,6 +32,13 @@ admin.site.register(Notificacion)
 admin.site.register(EnvioProgramado)
 admin.site.register(NotificacionCurso)
 admin.site.register(Cuenta)
+
+
+@admin.register(Cargo)
+class CargoAdmin(admin.ModelAdmin):
+    list_display = ("nombre", "rol_por_defecto", "puede_ser_profesor_jefe")
+    list_filter = ("puede_ser_profesor_jefe",)
+    search_fields = ("nombre",)
 
 
 @admin.register(ConfigGeneral)
