@@ -1,4 +1,5 @@
 """Carga inicial de accesos desde la planilla del personal (servicio y comando `crear_accesos`)."""
+import datetime
 import os
 import tempfile
 from io import StringIO
@@ -9,8 +10,11 @@ from django.core.management.base import CommandError
 from django.test import TestCase
 
 from administracion.permisos import puede_administrar
+from academico.models import Curso, PeriodoAcademico
 from administracion.services.accesos import AccesosError, clasificar, crear_accesos, leer_planilla, nombre_completo
 from alertas.models import Cargo, Cuenta, Estado, EstadoNotificaRol, Funcionario, Permiso, Rol, RolPermiso
+from alertas.queries.alcance_queries import cursos_en_alcance
+from alertas.queries.destinatario_queries import funcionarios_con_permiso
 from inicio.backends import GoogleAccountBackend
 
 ENCABEZADO = ["DOC_RUN", "DOC_DV", "DOC_NOMBRE", "DOC_PATERNO", "DOC_MATERNO", None, "Función ", "correo"]
@@ -146,10 +150,12 @@ class CrearAccesosTests(BaseAccesos):
         self.assertEqual(permisos("Inspector"), {"revisar_alertas"})
         self.assertEqual(permisos("Trabajadora social"), {"revisar_alertas"})
         self.assertEqual(permisos("Administrador"), {"configurar_umbrales", "cargar_datos"})
-        self.assertEqual(permisos("Profesor"), set())
+        self.assertEqual(permisos("Profesor"), {"revisar_alertas"})
         self.assertEqual(permisos("Funcionario"), set())
         self.assertTrue(Rol.objects.get(nombre="Trabajadora social").recibe_todos_los_cursos_marcados)
-        self.assertEqual(Rol.objects.get(nombre="Inspector").alcance, Rol.ALCANCE_SELECCIONADOS)
+        self.assertEqual(Rol.objects.get(nombre="Inspector").alcance, Rol.ALCANCE_TODOS)
+        self.assertEqual(Rol.objects.get(nombre="Profesor").alcance, Rol.ALCANCE_SELECCIONADOS)
+        self.assertEqual(Rol.objects.get(nombre="Funcionario").alcance, Rol.ALCANCE_SELECCIONADOS)
         self.assertEqual(Rol.objects.get(nombre="Rector").alcance, Rol.ALCANCE_TODOS)
         # El Rector se notifica del estado más grave; el Inspector, de todos los no ideales.
         no_ideales = Estado.objects.filter(es_no_ideal=True).order_by("umbral_minimo")
@@ -158,6 +164,7 @@ class CrearAccesosTests(BaseAccesos):
             [no_ideales[0].pk],
         )
         self.assertEqual(EstadoNotificaRol.objects.filter(rol__nombre="Inspector").count(), no_ideales.count())
+        self.assertEqual(EstadoNotificaRol.objects.filter(rol__nombre="Profesor").count(), no_ideales.count())
 
     def test_solo_cargar_datos_abre_administracion(self):
         self.cargar(self.planilla(*PERSONAS))
@@ -217,6 +224,98 @@ class CrearAccesosTests(BaseAccesos):
         Permiso.objects.filter(codigo="cargar_datos").delete()
         with self.assertRaisesMessage(AccesosError, "cargar_datos"):
             self.cargar(self.planilla("rector"))
+
+
+class CargosDeLaCargaTests(BaseAccesos):
+    """Cada cargo nuevo guarda su rol por defecto y si puede ser profesor jefe; un cargo que ya existe no se toca."""
+
+    def test_el_cargo_nuevo_guarda_su_rol_por_defecto(self):
+        self.cargar(self.planilla(*PERSONAS))
+        obtenido = {c.nombre: c.rol_por_defecto.nombre for c in Cargo.objects.select_related("rol_por_defecto")}
+        self.assertEqual(obtenido, {
+            "Director": "Rector", "Inspector general": "Inspector general", "Inspector": "Inspector",
+            "Trabajadora social": "Trabajadora social", "Profesor": "Profesor", "Auxiliar": "Funcionario",
+            "Informático": "Administrador",
+        })
+
+    def test_solo_el_cargo_profesor_puede_ser_profesor_jefe(self):
+        self.cargar(self.planilla(*PERSONAS))
+        marcados = Cargo.objects.filter(puede_ser_profesor_jefe=True).values_list("nombre", flat=True)
+        self.assertEqual(set(marcados), {"Profesor"})
+
+    def test_la_cuenta_toma_el_rol_por_defecto_del_cargo(self):
+        rol = Rol.objects.create(nombre="Inspector de turno", alcance=Rol.ALCANCE_TODOS)
+        Cargo.objects.create(nombre="Inspector", rol_por_defecto=rol)
+        resultado = self.cargar(self.planilla("inspectora"))
+        self.assertEqual(Cuenta.objects.get().rol, rol)
+        self.assertFalse(Rol.objects.filter(nombre="Inspector").exists())  # no crea el rol que sale de la función
+        self.assertEqual(resultado.roles_nuevos, [])
+        self.assertEqual(dict(resultado.cuentas_por_rol), {"Inspector de turno": 1})
+
+    def test_un_cargo_sin_rol_por_defecto_usa_el_rol_de_la_funcion_y_no_se_modifica(self):
+        cargo = Cargo.objects.create(nombre="Profesor")
+        self.cargar(self.planilla("docente"))
+        self.assertEqual(Cuenta.objects.get().rol.nombre, "Profesor")
+        cargo.refresh_from_db()
+        self.assertIsNone(cargo.rol_por_defecto)
+        self.assertFalse(cargo.puede_ser_profesor_jefe)
+
+    def test_un_cargo_existente_con_otra_configuracion_no_se_toca(self):
+        rol = Rol.objects.create(nombre="Rol elegido por el liceo")
+        cargo = Cargo.objects.create(nombre="profesor", rol_por_defecto=rol, puede_ser_profesor_jefe=False)
+        self.cargar(self.planilla("docente"))
+        cargo.refresh_from_db()
+        self.assertEqual((cargo.rol_por_defecto, cargo.puede_ser_profesor_jefe), (rol, False))
+        self.assertEqual(Cuenta.objects.get().rol, rol)
+
+    def test_un_funcionario_existente_sin_cuenta_recibe_el_rol_por_defecto_de_su_cargo(self):
+        rol = Rol.objects.create(nombre="Rol del cargo")
+        cargo = Cargo.objects.create(nombre="Otro cargo", rol_por_defecto=rol)
+        Funcionario.objects.create(cargo=cargo, rut="12345678-5", nombre="Nombre previo", email="director@lsmb.cl")
+        self.cargar(self.planilla("rector"))
+        self.assertEqual(Cuenta.objects.get().rol, rol)
+
+    def test_sin_aplicar_no_deja_cargos_ni_roles(self):
+        self.cargar(self.planilla("docente"), aplicar=False)
+        self.assertEqual((Cargo.objects.count(), Rol.objects.count()), (0, 0))
+
+
+class AlcanceDeLosRolesBaseTests(BaseAccesos):
+    """Lo que espera el liceo: los inspectores ven todos los cursos; el profesor jefe, solo el suyo."""
+
+    def setUp(self):
+        super().setUp()
+        self.periodo = PeriodoAcademico.objects.create(
+            anio=2026, fecha_inicio=datetime.date(2026, 3, 1), fecha_fin=datetime.date(2026, 12, 31),
+        )
+        self.curso_a = Curso.objects.create(periodo=self.periodo, nivel=1, grupo="A")
+        self.curso_b = Curso.objects.create(periodo=self.periodo, nivel=2, grupo="B")
+        self.cargar(self.planilla("inspectora", "inspgral", "docente"))
+        self.inspectora = Funcionario.objects.get(email="inspectora@lsmb.cl")
+        self.docente = Funcionario.objects.get(email="docente@lsmb.cl")
+
+    def _jefe(self, curso, funcionario):
+        curso.profesor_jefe = funcionario
+        curso.save()
+
+    def test_el_inspector_ve_todos_los_cursos(self):
+        self.assertCountEqual(cursos_en_alcance(self.inspectora, self.periodo), [self.curso_a, self.curso_b])
+
+    def test_el_profesor_sin_jefatura_no_ve_ningun_curso(self):
+        self.assertEqual(list(cursos_en_alcance(self.docente, self.periodo)), [])
+
+    def test_el_profesor_jefe_ve_solo_su_curso(self):
+        self._jefe(self.curso_a, self.docente)
+        self.assertEqual(list(cursos_en_alcance(self.docente, self.periodo)), [self.curso_a])
+
+    def test_cambiar_la_jefatura_cambia_quien_ve_el_curso_sin_tocar_el_rol(self):
+        self._jefe(self.curso_a, self.docente)
+        self._jefe(self.curso_a, None)
+        self.assertEqual(list(cursos_en_alcance(self.docente, self.periodo)), [])
+
+    def test_el_profesor_es_destinatario_de_alertas_y_el_inspector_tambien(self):
+        destinatarios = set(funcionarios_con_permiso("revisar_alertas"))
+        self.assertTrue({self.docente, self.inspectora} <= destinatarios)
 
 
 class ProblemasTests(BaseAccesos):

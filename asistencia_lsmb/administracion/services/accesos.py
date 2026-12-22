@@ -5,6 +5,8 @@ lo que el sistema exige en el login. De la planilla salen RUT, nombre, correo y 
 (`clasificar`) y es lo único que no está en ella. Los permisos nunca los define la persona.
 
 - Idempotente: lo que ya existe (por RUT o por correo) no se modifica; a un funcionario sin cuenta se le crea.
+- La cuenta recibe el rol por defecto de su cargo; si el cargo no tiene, el que sale de la función de la planilla. Un
+  cargo nuevo queda con ese rol como rol por defecto; uno que ya existe no se toca.
 - Todo o nada: con `aplicar=True`, si alguna fila tiene problemas no se guarda nada.
 - Sin `aplicar` solo informa: hace todo el trabajo dentro de una transacción y la deshace.
 """
@@ -41,15 +43,19 @@ ROLES = {
     for rol in (
         RolAcceso("Rector", Rol.ALCANCE_TODOS, ("revisar_alertas", "configurar_umbrales"), NOTIFICA_MAS_GRAVE),
         RolAcceso("Inspector general", Rol.ALCANCE_TODOS, ("revisar_alertas", "cargar_datos"), NOTIFICA_MAS_GRAVE),
-        RolAcceso("Inspector", Rol.ALCANCE_SELECCIONADOS, ("revisar_alertas",), NOTIFICA_NO_IDEALES),
+        RolAcceso("Inspector", Rol.ALCANCE_TODOS, ("revisar_alertas",), NOTIFICA_NO_IDEALES),
         RolAcceso("Trabajadora social", Rol.ALCANCE_TODOS, ("revisar_alertas",), recibe_todos=True),
         RolAcceso("Administrador", Rol.ALCANCE_TODOS, ("configurar_umbrales", "cargar_datos")),
-        RolAcceso("Profesor", Rol.ALCANCE_SELECCIONADOS, ()),
+        # Seleccionados: ve (y recibe correos de) los cursos donde es profesor jefe y los que se le asignen; sin
+        # ninguno, no ve nada. Lo que lo hace "jefe" es quedar como Curso.profesor_jefe, no el rol.
+        RolAcceso("Profesor", Rol.ALCANCE_SELECCIONADOS, ("revisar_alertas",), NOTIFICA_NO_IDEALES),
         RolAcceso("Funcionario", Rol.ALCANCE_SELECCIONADOS, ()),
     )
 }
 ROL_BASICO = "Funcionario"
 CARGO_SIN_FUNCION = "Sin función"
+# Cargos nuevos que el formulario de curso ofrece como profesor jefe (`Cargo.puede_ser_profesor_jefe`).
+CARGOS_PROFESOR_JEFE = frozenset({"Profesor"})
 
 COLUMNAS = {
     "run": {"doc run", "run", "rut"},
@@ -216,11 +222,14 @@ def crear_accesos(filas, *, aplicar=False):
 
     cargos, roles = {}, {}
 
-    def cargo_de(nombre):
+    def cargo_de(nombre, nombre_rol):
         if nombre not in cargos:
             cargo = Cargo.objects.filter(nombre__iexact=nombre).first()
             if cargo is None:
-                cargo = Cargo.objects.create(nombre=nombre)
+                cargo = Cargo.objects.create(
+                    nombre=nombre, rol_por_defecto=rol_de(nombre_rol),
+                    puede_ser_profesor_jefe=nombre in CARGOS_PROFESOR_JEFE,
+                )
                 resultado.cargos_nuevos.append(nombre)
             cargos[nombre] = cargo
         return cargos[nombre]
@@ -269,16 +278,19 @@ def crear_accesos(filas, *, aplicar=False):
         nombre_cargo, nombre_rol = clasificar(funcion)
         resultado.mapeo[(funcion or "(vacía)", nombre_cargo, nombre_rol)] += 1
         if existente is None:
-            funcionario = Funcionario.objects.create(cargo=cargo_de(nombre_cargo), rut=rut, nombre=nombre, email=correo)
+            funcionario = Funcionario.objects.create(
+                cargo=cargo_de(nombre_cargo, nombre_rol), rut=rut, nombre=nombre, email=correo,
+            )
             resultado.funcionarios_nuevos += 1
         else:
             funcionario = existente
         if Cuenta.objects.filter(funcionario=funcionario).exists():
             resultado.ya_existian += 1
             continue
-        Cuenta.objects.create(funcionario=funcionario, rol=rol_de(nombre_rol))
+        rol = funcionario.cargo.rol_por_defecto or rol_de(nombre_rol)
+        Cuenta.objects.create(funcionario=funcionario, rol=rol)
         resultado.cuentas_nuevas += 1
-        resultado.cuentas_por_rol[nombre_rol] += 1
+        resultado.cuentas_por_rol[rol.nombre] += 1
 
     if aplicar and not resultado.problemas:
         resultado.aplicado = True
