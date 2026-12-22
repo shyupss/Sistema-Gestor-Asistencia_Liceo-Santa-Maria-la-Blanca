@@ -44,7 +44,7 @@
 
     <!-- Botón ver perfil -->
     <a href="{% url 'perfil_alumno' alerta.alumno.id %}?tab=alertas&next={{ request.get_full_path|urlencode }}"
-        class="flex items-center justify-center gap-1 rounded-b-lg py-2.5 text-sm font-medium text-azul transition-colors bg-azul-claro/50 hover:bg-azul hover:text-blanco"
+        class="flex items-center justify-center gap-1 rounded-b-lg py-2.5 text-sm font-medium text-azul transition-colors bg-azul-claro hover:bg-azul hover:text-blanco"
     >
         Ver perfil
         <i data-lucide="arrow-right" class="h-3 w-3"></i>
