@@ -549,7 +549,7 @@ class GuardarTests(ConfigBase):
         with self.assertRaises(ConfigInvalida) as contexto:
             guardar_config(config, ahora=self.ahora)
         self.assertEqual(contexto.exception.campo, "niveles[1].id")
-        self.assertEqual(ConfigGeneral.obtener().meta_asistencia, 75)
+        self.assertEqual(ConfigGeneral.obtener().meta_asistencia, 90)
         self.assertEqual(Estado.objects.count(), 4)
 
     def test_un_rol_que_no_existe_se_rechaza_sin_guardar_nada(self):
@@ -559,7 +559,7 @@ class GuardarTests(ConfigBase):
         with self.assertRaises(ConfigInvalida) as contexto:
             guardar_config(config, ahora=self.ahora)
         self.assertEqual(contexto.exception.campo, "niveles[1].notificar.roles")
-        self.assertEqual(ConfigGeneral.obtener().meta_asistencia, 75)
+        self.assertEqual(ConfigGeneral.obtener().meta_asistencia, 90)
         self.assertEqual(self._roles_de(self.n2), {self.rol_c.pk})
 
     def test_un_rol_que_no_existe_se_rechaza_aunque_el_nivel_no_emita(self):
@@ -574,7 +574,7 @@ class GuardarTests(ConfigBase):
         config["niveles"][1]["desde"] = 0  # no es mayor que el anterior
         with self.assertRaises(ConfigInvalida):
             guardar_config(config, ahora=self.ahora)
-        self.assertEqual(ConfigGeneral.obtener().meta_asistencia, 75)
+        self.assertEqual(ConfigGeneral.obtener().meta_asistencia, 90)
 
     def test_si_falla_la_reclasificacion_no_se_guarda_nada(self):
         config = self._config()
@@ -583,7 +583,7 @@ class GuardarTests(ConfigBase):
         with mock.patch.object(servicio, "reclasificar_alumnos", side_effect=RuntimeError("falla")):
             with self.assertRaises(RuntimeError):
                 guardar_config(config, ahora=self.ahora)
-        self.assertEqual(ConfigGeneral.obtener().meta_asistencia, 75)
+        self.assertEqual(ConfigGeneral.obtener().meta_asistencia, 90)
         n2 = self._recargar(self.n2)
         self.assertEqual((n2.nombre, n2.umbral_minimo), ("Nivel 2", 75))
 
@@ -646,7 +646,7 @@ class NivelEnUsoTests(ConfigBase):
             guardar_config(self._sin_n4(), ahora=self.ahora)
         self.assertEqual(contexto.exception.niveles, [{"id": self.n4.pk, "nombre": "Nivel 4"}])
         self.assertTrue(Estado.objects.filter(pk=self.n4.pk).exists())
-        self.assertEqual(ConfigGeneral.obtener().meta_asistencia, 75)
+        self.assertEqual(ConfigGeneral.obtener().meta_asistencia, 90)
 
     def test_un_nivel_sin_uso_se_puede_quitar(self):
         guardar_config(self._sin_n4(), ahora=self.ahora)
@@ -1027,7 +1027,7 @@ class GuardarEndpointTests(VistaBase):
         respuesta = self._post(config)
         self.assertEqual(respuesta.status_code, 400)
         general = ConfigGeneral.obtener()
-        self.assertEqual((general.meta_asistencia, general.periodo_envio_desde, general.periodo_envio_hasta), (75, None, None))
+        self.assertEqual((general.meta_asistencia, general.periodo_envio_desde, general.periodo_envio_hasta), (90, None, None))
 
     def test_un_nivel_nuevo_vuelve_con_su_id_real(self):
         config = self._config()
@@ -1056,7 +1056,7 @@ class GuardarEndpointTests(VistaBase):
         config = self._config()
         config["meta"] = 10
         self._assert_error(self._post(config), 403, "sin_permiso")
-        self.assertEqual(ConfigGeneral.obtener().meta_asistencia, 75)
+        self.assertEqual(ConfigGeneral.obtener().meta_asistencia, 90)
 
     def test_json_mal_formado_responde_400(self):
         for cuerpo in ("{mal", "", "[]", "3", "null"):
@@ -1072,7 +1072,7 @@ class GuardarEndpointTests(VistaBase):
         config["meta"] = 10
         respuesta = self.client.post(self._url(), data=json.dumps(config), content_type="text/plain")
         self._assert_error(respuesta, 400, "solicitud_invalida")
-        self.assertEqual(ConfigGeneral.obtener().meta_asistencia, 75)
+        self.assertEqual(ConfigGeneral.obtener().meta_asistencia, 90)
 
     def test_datos_invalidos_responde_400_con_el_detalle(self):
         config = self._config()
@@ -1083,7 +1083,7 @@ class GuardarEndpointTests(VistaBase):
         detalle = respuesta.json()["detalle"]
         self.assertEqual(detalle["campo"], "niveles[1].desde")
         self.assertTrue(detalle["mensaje"])
-        self.assertEqual(ConfigGeneral.obtener().meta_asistencia, 75)
+        self.assertEqual(ConfigGeneral.obtener().meta_asistencia, 90)
 
     def test_un_nivel_o_rol_que_no_existe_responde_400(self):
         config = self._config()
@@ -1105,7 +1105,7 @@ class GuardarEndpointTests(VistaBase):
         self._assert_error(respuesta, 409, "nivel_en_uso")
         self.assertEqual(respuesta.json()["detalle"], {"niveles": [{"id": self.n4.pk, "nombre": "Nivel 4"}]})
         self.assertTrue(Estado.objects.filter(pk=self.n4.pk).exists())
-        self.assertEqual(ConfigGeneral.obtener().meta_asistencia, 75)
+        self.assertEqual(ConfigGeneral.obtener().meta_asistencia, 90)
 
     def test_orden_de_las_verificaciones(self):
         # Método antes que funcionario.
@@ -1124,7 +1124,7 @@ class GuardarEndpointTests(VistaBase):
         autenticar_funcionario(cliente, self.funcionario)
         respuesta = cliente.post(self._url(), data=json.dumps(self._config()), content_type="application/json")
         self.assertEqual(respuesta.status_code, 403)
-        self.assertEqual(ConfigGeneral.obtener().meta_asistencia, 75)
+        self.assertEqual(ConfigGeneral.obtener().meta_asistencia, 90)
 
     def test_el_token_de_la_cookie_sirve_para_guardar(self):
         cliente = Client(enforce_csrf_checks=True)

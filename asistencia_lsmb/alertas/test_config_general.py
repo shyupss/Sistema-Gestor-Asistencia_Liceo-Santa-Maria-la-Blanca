@@ -9,11 +9,11 @@ from alertas.models import ConfigGeneral
 
 
 class MetaAsistenciaTests(TestCase):
-    def test_migracion_deja_fila_unica_con_meta_75(self):
-        # La migración 0006 siembra la fila id=1 y la 0009 agrega meta_asistencia=75.
+    def test_migracion_deja_fila_unica_con_meta_90(self):
+        # La migración 0006 siembra la fila id=1, la 0009 agrega meta_asistencia=75 y la 0021 la sube a 90.
         config = ConfigGeneral.objects.get()
         self.assertEqual(config.pk, 1)
-        self.assertEqual(config.meta_asistencia, 75)
+        self.assertEqual(config.meta_asistencia, 90)
 
     def test_no_se_puede_crear_otra_fila(self):
         with self.assertRaises(IntegrityError):
@@ -36,7 +36,7 @@ class MetaAsistenciaTests(TestCase):
         with self.assertRaises(IntegrityError):
             with transaction.atomic():
                 ConfigGeneral.objects.filter(pk=1).update(meta_asistencia=101)
-        self.assertEqual(ConfigGeneral.obtener().meta_asistencia, 75)
+        self.assertEqual(ConfigGeneral.obtener().meta_asistencia, 90)
 
     def test_meta_100_es_valida_en_bd(self):
         ConfigGeneral.objects.filter(pk=1).update(meta_asistencia=100)
@@ -57,7 +57,7 @@ class ModoYDiaMesTests(TestCase):
         self.assertEqual(config.dia_semana_envio, 5)
         self.assertEqual(config.hora_envio, datetime.time(16, 0))
         self.assertTrue(config.activa)
-        self.assertEqual(config.meta_asistencia, 75)
+        self.assertEqual(config.meta_asistencia, 90)
 
     def test_defaults_de_una_fila_nueva(self):
         ConfigGeneral.objects.all().delete()
@@ -67,7 +67,7 @@ class ModoYDiaMesTests(TestCase):
         self.assertEqual(config.dia_semana_envio, 5)
         self.assertEqual(config.hora_envio, datetime.time(16, 0))
         self.assertTrue(config.activa)
-        self.assertEqual(config.meta_asistencia, 75)
+        self.assertEqual(config.meta_asistencia, 90)
 
     def test_frecuencia_dias_ya_no_existe(self):
         nombres = {campo.name for campo in ConfigGeneral._meta.get_fields()}

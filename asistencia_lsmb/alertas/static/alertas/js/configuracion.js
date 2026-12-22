@@ -112,7 +112,7 @@ document.addEventListener('alpine:init', () => {
             periodo: { desde: '', hasta: '' },
             destinatarios: { roles: [], funcionarios: [], correos: [] },
             frecuencia: { modo: 'semanal', dia_semana: 1, mensual_tipo: 'primer_habil', dia_mes: 1 },
-            meta: 85,
+            meta: 90,
             niveles: NIVELES_DEFECTO.map((n, i) => ({ ...n, id: i + 1, notificar: { roles: [], funcionarios: [] } })),
         },
         catalogo: { roles: [], funcionarios: [] },

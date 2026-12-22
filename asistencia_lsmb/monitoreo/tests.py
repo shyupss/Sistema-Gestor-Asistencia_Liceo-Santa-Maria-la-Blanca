@@ -154,7 +154,7 @@ class MetaAsistenciaConfigurableTests(TestCase):
 		return periodo
 
 	def test_dashboard_sin_periodo_usa_meta_configurada(self):
-		self.assertEqual(preparar_dashboard(self.fecha)["asistencia_general"]["meta"], 75)
+		self.assertEqual(preparar_dashboard(self.fecha)["asistencia_general"]["meta"], 90)
 		ConfigGeneral.objects.filter(pk=1).update(meta_asistencia=80)
 		self.assertEqual(preparar_dashboard(self.fecha)["asistencia_general"]["meta"], 80)
 

@@ -24,7 +24,7 @@ class MetaAsistenciaConfigurableTests(TestCase):
 
     def test_resumen_de_cursos_usa_meta_configurada(self):
         _, resumen = preparar_cursos([], self.fecha, [])
-        self.assertEqual(resumen["porcentaje_meta"], 75)
+        self.assertEqual(resumen["porcentaje_meta"], 90)
         ConfigGeneral.objects.filter(pk=1).update(meta_asistencia=80)
         _, resumen = preparar_cursos([], self.fecha, [])
         self.assertEqual(resumen["porcentaje_meta"], 80)

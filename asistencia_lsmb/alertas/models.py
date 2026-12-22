@@ -289,7 +289,7 @@ class ConfigGeneral(models.Model):
     # Meta de asistencia (%). Entera a propósito: los servicios la devuelven en
     # dicts que se serializan a JSON y Decimal rompería json.dumps.
     meta_asistencia = models.PositiveSmallIntegerField(
-        default=75, validators=[MinValueValidator(0), MaxValueValidator(100)]
+        default=90, validators=[MinValueValidator(0), MaxValueValidator(100)]
     )
 
     class Meta:

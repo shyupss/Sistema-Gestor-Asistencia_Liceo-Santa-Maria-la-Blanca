@@ -2,12 +2,15 @@ from django.core.management.base import BaseCommand
 
 from alertas.models import Estado
 
+# Cada nivel va desde su umbral_minimo (inclusive) hasta el umbral del nivel siguiente.
+# Deben coincidir con NIVELES_DEFECTO de alertas/static/alertas/js/configuracion.js (botón «Restablecer»);
+# alertas/tests.py lo comprueba.
 NIVELES = [
     # nombre, umbral_minimo, es_no_ideal, color (familia de Tailwind)
-    ("Óptimo", 95, False, "verde"),
-    ("Adecuado", 85, False, "azul"),
-    ("Atención", 75, True, "amarillo"),
-    ("Crítico", 0, True, "rojo"),
+    ("Óptimo", 95, False, "verde"),      # 95 % o más
+    ("Adecuado", 90, False, "azul"),     # desde 90 % y menos de 95 %
+    ("Atención", 85, True, "amarillo"),  # desde 85 % y menos de 90 %
+    ("Crítico", 0, True, "rojo"),        # menos de 85 %
 ]
 
 

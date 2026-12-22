@@ -36,8 +36,8 @@ from alertas.models import (
 # Los 4 niveles por defecto (los mismos que crea sembrar_estados).
 NIVELES_ESTADO = (
     ("Óptimo", 95, False, "verde"),
-    ("Adecuado", 85, False, "azul"),
-    ("Atención", 75, True, "amarillo"),
+    ("Adecuado", 90, False, "azul"),
+    ("Atención", 85, True, "amarillo"),
     ("Crítico", 0, True, "rojo"),
 )
 
