@@ -1,0 +1,129 @@
+{% extends 'base.html' %}
+
+{% block title %}{{ page_title }}{% endblock %}
+
+{% block content %}
+<section class="mx-auto md:max-w-[90%] px-4 py-5 sm:px-6 sm:py-8">
+
+    {% include 'components/global/child_page_title.html' with parent_page_title='Administración' url='/administracion/' %}
+
+    {% if messages %}
+    <div class="mb-6 space-y-2">
+        {% for message in messages %}
+        <div class="flex items-center gap-3 rounded-lg px-4 py-3 text-sm font-medium
+            {% if message.tags == 'success' %}bg-verde-claro text-verde-oscuro border border-verde-contraste
+            {% else %}bg-rojo-claro text-rojo-oscuro border border-rojo-contraste{% endif %}">
+            <i data-lucide="{% if message.tags == 'success' %}check-circle{% else %}alert-circle{% endif %}" class="h-4 w-4 shrink-0"></i>
+            {{ message }}
+        </div>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    <div class="rounded-lg border border-gris-claro bg-blanco-tarjeta p-4 shadow-sm md:p-8">
+        <h2 class="mb-2 flex items-center gap-2 text-lg font-bold text-azul">
+            <i data-lucide="mail" class="h-5 w-5"></i>
+            Simulador de correos de alertas
+        </h2>
+        <p class="mb-5 text-sm text-gris-texto">
+            Muestra el correo que recibiría cada funcionario según las alertas de hoy y permite enviarlo de prueba.
+        </p>
+
+        <div class="mb-5 flex items-start gap-3 rounded-lg border border-azul-fondo bg-azul-fondo/30 px-4 py-3 text-sm text-azul-oscuro">
+            <i data-lucide="info" class="mt-0.5 h-5 w-5 shrink-0"></i>
+            <div>
+                Los correos de prueba salen <b>solo a la dirección que escribas aquí</b>, nunca a los funcionarios.
+                Llevan «[PRUEBA para …]» en el asunto y no quedan registrados como envíos: no afectan a los correos reales.
+            </div>
+        </div>
+
+        {% if not hay_periodo %}
+        <div class="mb-5 flex items-start gap-3 rounded-lg border border-rojo-contraste bg-rojo-claro px-4 py-3 text-sm text-rojo-oscuro" role="alert">
+            <i data-lucide="circle-alert" class="mt-0.5 h-5 w-5 shrink-0"></i>
+            <div>No hay un período académico vigente, así que ningún destinatario tiene alertas que informar.</div>
+        </div>
+        {% endif %}
+
+        <form method="post" action="{% url 'simulador_correos_enviar_todos' %}">
+            {% csrf_token %}
+
+            <div class="mb-5 flex flex-col gap-3 md:flex-row md:items-end">
+                <div class="flex-1">
+                    <label for="destino" class="mb-1.5 block text-sm font-medium text-negro-texto">
+                        Enviar las pruebas a <span class="text-rojo ml-0.5">*</span>
+                    </label>
+                    <input type="email" id="destino" name="destino" value="{{ destino }}" required maxlength="254"
+                        placeholder="correo@ejemplo.cl"
+                        class="w-full rounded-lg border border-gris-iconos py-2.5 px-3 text-sm text-negro-texto placeholder:text-gris-iconos focus:border-azul focus:outline-none focus:ring-1 focus:ring-azul">
+                </div>
+                <button type="submit" {% if not con_contenido %}disabled{% endif %}
+                    onclick="return confirm('¿Enviar los {{ con_contenido }} correos de prueba a ' + document.getElementById('destino').value + '?');"
+                    class="inline-flex items-center justify-center gap-2 rounded-lg bg-azul px-4 py-2.5 text-sm font-semibold text-blanco transition-colors hover:bg-azul-oscuro disabled:cursor-not-allowed disabled:opacity-50">
+                    <i data-lucide="send" class="h-4 w-4"></i>
+                    Enviar todos ({{ con_contenido }})
+                </button>
+            </div>
+
+            <div class="overflow-hidden rounded-lg border border-gris-claro">
+                {% if filas %}
+                <div class="overflow-x-auto">
+                    <table class="w-full text-sm">
+                        <thead class="border-b border-gris-claro bg-gris-ultraclaro">
+                            <tr>
+                                <th class="px-4 py-3 text-left font-semibold text-negro-texto">Funcionario</th>
+                                <th class="px-4 py-3 text-left font-semibold text-negro-texto">Rol</th>
+                                <th class="px-4 py-3 text-center font-semibold text-negro-texto">Cursos</th>
+                                <th class="px-4 py-3 text-center font-semibold text-negro-texto">Alumnos</th>
+                                <th class="px-4 py-3 text-left font-semibold text-negro-texto">Estado</th>
+                                <th class="px-4 py-3 text-center font-semibold text-negro-texto">Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-gris-claro">
+                            {% for fila in filas %}
+                            <tr class="transition-colors hover:bg-gris-ultraclaro">
+                                <td class="px-4 py-3">
+                                    <div class="font-medium text-negro-texto">{{ fila.funcionario.nombre }}</div>
+                                    <div class="text-xs text-gris-texto">
+                                        {% if fila.tiene_correo %}{{ fila.funcionario.email }}{% else %}<span class="italic text-gris-iconos">Sin correo registrado</span>{% endif %}
+                                    </div>
+                                </td>
+                                <td class="px-4 py-3 text-gris-texto">{{ fila.rol }}</td>
+                                <td class="px-4 py-3 text-center text-gris-texto">{{ fila.total_cursos }}</td>
+                                <td class="px-4 py-3 text-center text-gris-texto">{{ fila.total_alumnos }}</td>
+                                <td class="px-4 py-3">
+                                    {% if fila.con_contenido %}
+                                    <span class="rounded-full bg-verde-claro px-2 py-0.5 text-xs font-semibold text-verde-oscuro">Con alertas</span>
+                                    {% else %}
+                                    <span class="rounded-full bg-gris-ultraclaro px-2 py-0.5 text-xs font-semibold text-gris-texto">Sin alertas hoy</span>
+                                    {% endif %}
+                                </td>
+                                <td class="px-4 py-3 text-center">
+                                    <div class="inline-flex items-center gap-2">
+                                        <a href="{% url 'simulador_correo_vista_previa' fila.funcionario.pk %}"
+                                            class="inline-flex items-center gap-1 rounded-lg border border-gris-iconos px-3 py-1.5 text-xs font-medium text-gris-texto transition-colors hover:border-azul hover:text-azul">
+                                            <i data-lucide="eye" class="h-3 w-3"></i>
+                                            Ver correo
+                                        </a>
+                                        <button type="submit" formaction="{% url 'simulador_correo_enviar' fila.funcionario.pk %}"
+                                            {% if not fila.con_contenido %}disabled title="No tiene alertas que informar hoy"{% endif %}
+                                            class="inline-flex items-center gap-1 rounded-lg border border-gris-iconos px-3 py-1.5 text-xs font-medium text-gris-texto transition-colors hover:border-azul hover:text-azul disabled:cursor-not-allowed disabled:opacity-50">
+                                            <i data-lucide="send" class="h-3 w-3"></i>
+                                            Enviar prueba
+                                        </button>
+                                    </div>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <p class="px-4 py-8 text-center text-sm text-gris-texto">
+                    Ningún funcionario con cuenta activa tiene el permiso «Revisar alertas», así que nadie recibe correos.
+                </p>
+                {% endif %}
+            </div>
+        </form>
+    </div>
+</section>
+{% endblock %}

@@ -181,6 +181,11 @@ def _registrar(resumen, ahora):
         ])
 
 
+def asunto_de_prueba(asunto, correo_real):
+    """Asunto de un correo de prueba: lleva a quién le correspondería ("sin correo" si no tiene)."""
+    return f"[PRUEBA para {(correo_real or '').strip() or 'sin correo'}] {asunto}"
+
+
 def enviar_resumen(resumen, ahora=None, destino=None):
     """Envía el correo del resumen y, si sale bien y no hay `destino`, registra la Notificacion.
 
@@ -202,7 +207,7 @@ def enviar_resumen(resumen, ahora=None, destino=None):
     correo = renderizar_correo(resumen)
     asunto = correo.asunto
     if destino:
-        asunto = f"[PRUEBA para {correo_real or 'sin correo'}] {asunto}"
+        asunto = asunto_de_prueba(asunto, correo_real)
     mensaje = EmailMultiAlternatives(
         subject=asunto, body=correo.texto, from_email=settings.DEFAULT_FROM_EMAIL, to=[para],
     )

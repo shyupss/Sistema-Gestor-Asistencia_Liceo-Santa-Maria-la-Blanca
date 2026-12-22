@@ -1,0 +1,189 @@
+{% extends 'base.html' %}
+
+{% block title %}{{ page_title }}{% endblock %}
+
+{% block content %}
+<section class="mx-auto md:max-w-[90%] px-4 py-5 sm:px-6 sm:py-8">
+
+    {% include 'components/global/child_page_title.html' with parent_page_title='Administración' url='/administracion/' %}
+
+    {% if messages %}
+    <div class="mb-6 space-y-2">
+        {% for message in messages %}
+        <div class="flex items-center gap-3 rounded-lg px-4 py-3 text-sm font-medium
+            {% if message.tags == 'success' %}bg-verde-claro text-verde-oscuro border border-verde-contraste
+            {% else %}bg-rojo-claro text-rojo-oscuro border border-rojo-contraste{% endif %}">
+            <i data-lucide="{% if message.tags == 'success' %}check-circle{% else %}alert-circle{% endif %}" class="h-4 w-4 shrink-0"></i>
+            {{ message }}
+        </div>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    {% include 'administracion/_accesos_pestanas.html' with activa='cuentas' %}
+
+    <div class="rounded-lg border border-gris-claro bg-blanco-tarjeta p-4 shadow-sm md:p-8">
+        <div class="mb-2 flex flex-wrap items-center justify-between gap-3">
+            <h2 class="flex items-center gap-2 text-lg font-bold text-azul">
+                <i data-lucide="key-round" class="h-5 w-5"></i>
+                Cuentas de acceso
+            </h2>
+            {% if puede_administrar %}
+            <a href="{% url 'crear_funcionario' %}"
+                class="flex items-center gap-1.5 rounded-lg bg-azul px-4 py-2 text-sm font-semibold text-blanco transition-colors hover:bg-azul-oscuro">
+                <i data-lucide="user-plus" class="h-4 w-4"></i>
+                Nuevo funcionario con cuenta
+            </a>
+            {% endif %}
+        </div>
+        <p class="mb-5 text-sm text-gris-texto">
+            Una cuenta deja entrar a un funcionario con Google, usando su correo, y le da su rol. Sin cuenta activa no puede
+            entrar. Desactivar una cuenta corta su acceso de inmediato.
+        </p>
+
+        <form method="get" class="mb-4 flex flex-wrap items-end gap-3">
+            <div class="min-w-[14rem] flex-1">
+                <label for="q" class="mb-1 block text-xs font-medium text-gris-texto">Buscar</label>
+                <input id="q" name="q" type="search" value="{{ texto }}" maxlength="100"
+                    placeholder="Nombre, RUT, correo, cargo o rol"
+                    class="w-full rounded-lg border border-gris-iconos px-3 py-2 text-sm text-negro-texto placeholder:text-gris-iconos focus:border-azul focus:outline-none focus:ring-1 focus:ring-azul">
+            </div>
+            <div>
+                <label for="filtro" class="mb-1 block text-xs font-medium text-gris-texto">Mostrar</label>
+                <select id="filtro" name="filtro"
+                    class="rounded-lg border border-gris-iconos bg-white px-3 py-2 text-sm text-negro-texto focus:border-azul focus:outline-none focus:ring-1 focus:ring-azul">
+                    {% for valor, nombre in filtros %}
+                    <option value="{{ valor }}" {% if valor == filtro %}selected{% endif %}>{{ nombre }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <button type="submit"
+                class="flex items-center gap-1.5 rounded-lg border border-gris-iconos px-4 py-2 text-sm font-semibold text-negro-texto transition-colors hover:bg-gris-ultraclaro">
+                <i data-lucide="search" class="h-4 w-4"></i>
+                Filtrar
+            </button>
+            {% if hay_filtro %}
+            <a href="{% url 'cuentas' %}" class="py-2 text-sm font-semibold text-azul hover:underline">Quitar filtros</a>
+            {% endif %}
+        </form>
+
+        <div class="overflow-hidden rounded-lg border border-gris-claro">
+            <div class="overflow-x-auto">
+                <table class="w-full text-sm">
+                    <thead class="border-b border-gris-claro bg-gris-ultraclaro">
+                        <tr>
+                            <th class="px-4 py-3 text-left font-semibold text-negro-texto">Funcionario</th>
+                            <th class="px-4 py-3 text-left font-semibold text-negro-texto">Correo para entrar</th>
+                            <th class="px-4 py-3 text-left font-semibold text-negro-texto">Rol</th>
+                            <th class="px-4 py-3 text-left font-semibold text-negro-texto">Estado</th>
+                            <th class="px-4 py-3 text-left font-semibold text-negro-texto">Último ingreso</th>
+                            <th class="px-4 py-3 text-center font-semibold text-negro-texto">Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-gris-claro">
+                        {% for fila in filas %}
+                        <tr class="align-top transition-colors hover:bg-gris-ultraclaro">
+                            <td class="px-4 py-3">
+                                <div class="font-medium text-negro-texto">{{ fila.funcionario.nombre }}</div>
+                                <div class="text-xs text-gris-texto">{{ fila.funcionario.rut }} · {{ fila.funcionario.cargo.nombre }}</div>
+                                {% if not fila.funcionario.activo %}
+                                <span class="mt-1 inline-block rounded-full bg-rojo-fondo px-2 py-0.5 text-xs font-semibold text-rojo-oscuro">Funcionario inactivo</span>
+                                {% endif %}
+                            </td>
+                            <td class="px-4 py-3 text-gris-texto">{{ fila.funcionario.email }}</td>
+                            <td class="px-4 py-3 text-gris-texto">
+                                {% if fila.cuenta %}
+                                {{ fila.cuenta.rol.nombre }}
+                                {% if fila.del_sistema %}
+                                <span class="ml-1 inline-block rounded-full bg-azul-fondo px-2 py-0.5 text-xs font-semibold text-azul">Del sistema</span>
+                                {% endif %}
+                                {% else %}
+                                <span class="italic text-gris-iconos">—</span>
+                                {% endif %}
+                            </td>
+                            <td class="px-4 py-3">
+                                {% if not fila.cuenta %}
+                                <span class="inline-flex items-center rounded-full bg-gris-ultraclaro px-2.5 py-0.5 text-xs font-semibold text-gris-texto">Sin cuenta</span>
+                                {% elif fila.cuenta.activo %}
+                                <span class="inline-flex items-center gap-1 rounded-full bg-verde-fondo px-2.5 py-0.5 text-xs font-semibold text-verde-oscuro">
+                                    <i data-lucide="check" class="h-3 w-3"></i> Activa
+                                </span>
+                                {% else %}
+                                <span class="inline-flex items-center gap-1 rounded-full bg-rojo-fondo px-2.5 py-0.5 text-xs font-semibold text-rojo-oscuro">
+                                    <i data-lucide="x" class="h-3 w-3"></i> Desactivada
+                                </span>
+                                {% endif %}
+                            </td>
+                            <td class="px-4 py-3 text-gris-texto">
+                                {% if not fila.cuenta %}
+                                <span class="text-gris-iconos">—</span>
+                                {% elif fila.ultimo_ingreso %}
+                                {{ fila.ultimo_ingreso|date:"d-m-Y H:i" }}
+                                {% else %}
+                                <span class="italic text-gris-iconos">Aún no ha entrado</span>
+                                {% endif %}
+                            </td>
+                            <td class="px-4 py-3 text-center">
+                                {% if fila.del_sistema %}
+                                <span class="text-xs italic text-gris-iconos">Lo mantiene el sistema</span>
+                                {% elif not fila.cuenta %}
+                                {% if fila.funcionario.activo %}
+                                <a href="{% url 'crear_cuenta' fila.funcionario.pk %}"
+                                    class="inline-flex items-center gap-1 rounded-lg bg-azul px-3 py-1.5 text-xs font-semibold text-blanco transition-colors hover:bg-azul-oscuro">
+                                    <i data-lucide="plus" class="h-3 w-3"></i>
+                                    Crear cuenta
+                                </a>
+                                {% else %}
+                                <span class="text-xs italic text-gris-iconos">Actívalo en Funcionarios</span>
+                                {% endif %}
+                                {% elif fila.funcionario.pk == propio_id %}
+                                <span class="text-xs italic text-gris-iconos">Es tu cuenta</span>
+                                {% else %}
+                                <div class="inline-flex items-center gap-2">
+                                    <a href="{% url 'cambiar_rol_cuenta' fila.cuenta.pk %}"
+                                        class="inline-flex items-center gap-1 rounded-lg border border-gris-iconos px-3 py-1.5 text-xs font-medium text-gris-texto transition-colors hover:border-azul hover:text-azul">
+                                        <i data-lucide="pencil" class="h-3 w-3"></i>
+                                        Cambiar rol
+                                    </a>
+                                    {% if fila.cuenta.activo %}
+                                    <form method="post" action="{% url 'desactivar_cuenta' fila.cuenta.pk %}" class="inline"
+                                        onsubmit="return confirm('¿Desactivar esta cuenta? La persona no podrá entrar al sistema hasta que la actives de nuevo.');">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="q" value="{{ texto }}">
+                                        <input type="hidden" name="filtro" value="{{ filtro }}">
+                                        <button type="submit"
+                                            class="inline-flex items-center gap-1 rounded-lg border border-gris-iconos px-3 py-1.5 text-xs font-medium text-gris-texto transition-colors hover:border-rojo hover:text-rojo">
+                                            <i data-lucide="user-x" class="h-3 w-3"></i>
+                                            Desactivar
+                                        </button>
+                                    </form>
+                                    {% else %}
+                                    <form method="post" action="{% url 'activar_cuenta' fila.cuenta.pk %}" class="inline">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="q" value="{{ texto }}">
+                                        <input type="hidden" name="filtro" value="{{ filtro }}">
+                                        <button type="submit"
+                                            class="inline-flex items-center gap-1 rounded-lg border border-gris-iconos px-3 py-1.5 text-xs font-medium text-gris-texto transition-colors hover:border-azul hover:text-azul">
+                                            <i data-lucide="user-check" class="h-3 w-3"></i>
+                                            Activar
+                                        </button>
+                                    </form>
+                                    {% endif %}
+                                </div>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="6" class="px-4 py-8 text-center text-sm text-gris-texto">
+                                {% if hay_filtro %}Ningún funcionario coincide con la búsqueda.{% else %}No hay funcionarios todavía.{% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</section>
+{% endblock %}

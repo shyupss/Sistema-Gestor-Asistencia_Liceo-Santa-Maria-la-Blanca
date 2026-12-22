@@ -13,8 +13,9 @@ if [ "${RUN_DJANGO_INIT:-1}" = "1" ]; then
   # Deja siempre lista la cuenta de administración del sistema (asistencia@lsmb.cl): activa y con todos los permisos.
   # Si falla, la aplicación arranca igual y el aviso queda en el log.
   uv run manage.py asegurar_admin_sistema || echo "ADVERTENCIA: no se pudo asegurar la cuenta de administración del sistema."
-  # Crea el superusuario solo si no existe; si ya existe, continúa sin error
-  uv run manage.py createsuperuser --noinput --username admin --email admin@gmail.com || true
+  # Deja creado el período del año actual con sus 12 cursos (I a IV medio, A a C). Solo lo crea si no existe: los
+  # cursos que se quiten después no se vuelven a crear. Si falla, la aplicación arranca igual.
+  uv run manage.py asegurar_periodo_actual || echo "ADVERTENCIA: no se pudo asegurar el período académico actual."
 fi
 
 # =============================================================
@@ -27,5 +28,6 @@ else
   # Copia todos los archivos estáticos a STATIC_ROOT (staticfiles/)
   uv run manage.py collectstatic --noinput
   # Levanta gunicorn como proceso principal del contenedor
-  exec uv run gunicorn --bind 0.0.0.0:${APP_PORT} project.wsgi:application
+  # Con --timeout holgado: el simulador de correos envía por SMTP dentro de la solicitud (EMAIL_TIMEOUT por correo).
+  exec uv run gunicorn --bind 0.0.0.0:${APP_PORT} --timeout ${GUNICORN_TIMEOUT:-120} project.wsgi:application
 fi

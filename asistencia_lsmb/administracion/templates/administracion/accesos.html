@@ -1,0 +1,126 @@
+{% extends 'base.html' %}
+
+{% block title %}{{ page_title }}{% endblock %}
+
+{% block content %}
+<section class="mx-auto md:max-w-[90%] px-4 py-5 sm:px-6 sm:py-8">
+
+    {% include 'components/global/child_page_title.html' with parent_page_title='Administración' url='/administracion/' %}
+
+    {% if messages %}
+    <div class="mb-6 space-y-2">
+        {% for message in messages %}
+        <div class="flex items-center gap-3 rounded-lg px-4 py-3 text-sm font-medium
+            {% if message.tags == 'success' %}bg-verde-claro text-verde-oscuro border border-verde-contraste
+            {% else %}bg-rojo-claro text-rojo-oscuro border border-rojo-contraste{% endif %}">
+            <i data-lucide="{% if message.tags == 'success' %}check-circle{% else %}alert-circle{% endif %}" class="h-4 w-4 shrink-0"></i>
+            {{ message }}
+        </div>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    {% include 'administracion/_accesos_pestanas.html' with activa='roles' %}
+
+    <div class="rounded-lg border border-gris-claro bg-blanco-tarjeta p-4 shadow-sm md:p-8">
+        <div class="mb-2 flex flex-wrap items-center justify-between gap-3">
+            <h2 class="flex items-center gap-2 text-lg font-bold text-azul">
+                <i data-lucide="shield-check" class="h-5 w-5"></i>
+                Roles
+            </h2>
+            <a href="{% url 'crear_rol' %}"
+                class="flex items-center gap-1.5 rounded-lg bg-azul px-4 py-2 text-sm font-semibold text-blanco transition-colors hover:bg-azul-oscuro">
+                <i data-lucide="plus" class="h-4 w-4"></i>
+                Nuevo rol
+            </a>
+        </div>
+        <p class="mb-5 text-sm text-gris-texto">
+            Un rol define qué puede hacer una cuenta (permisos), qué cursos ve y a qué niveles de alerta le llega correo.
+            El rol se asigna a la cuenta de cada funcionario.
+        </p>
+
+        <div class="overflow-hidden rounded-lg border border-gris-claro">
+            <div class="overflow-x-auto">
+                <table class="w-full text-sm">
+                    <thead class="border-b border-gris-claro bg-gris-ultraclaro">
+                        <tr>
+                            <th class="px-4 py-3 text-left font-semibold text-negro-texto">Rol</th>
+                            <th class="px-4 py-3 text-left font-semibold text-negro-texto">Cursos que ve</th>
+                            <th class="px-4 py-3 text-left font-semibold text-negro-texto">Permisos</th>
+                            <th class="px-4 py-3 text-left font-semibold text-negro-texto">Correo de alertas</th>
+                            <th class="px-4 py-3 text-center font-semibold text-negro-texto">Cuentas</th>
+                            <th class="px-4 py-3 text-center font-semibold text-negro-texto">Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-gris-claro">
+                        {% for rol in roles %}
+                        <tr class="align-top transition-colors hover:bg-gris-ultraclaro">
+                            <td class="px-4 py-3">
+                                <div class="font-medium text-negro-texto">{{ rol.nombre }}</div>
+                                {% if rol.del_sistema %}
+                                <span class="mt-1 inline-block rounded-full bg-azul-fondo px-2 py-0.5 text-xs font-semibold text-azul">Del sistema</span>
+                                {% endif %}
+                                {% if rol.descripcion %}<div class="mt-1 max-w-xs text-xs text-gris-texto">{{ rol.descripcion }}</div>{% endif %}
+                            </td>
+                            <td class="px-4 py-3 text-gris-texto">{{ rol.get_alcance_display }}</td>
+                            <td class="px-4 py-3 text-gris-texto">
+                                {% if rol.nombres_permisos %}
+                                <div class="flex max-w-sm flex-wrap gap-1">
+                                    {% for nombre in rol.nombres_permisos %}
+                                    <span class="rounded-full bg-gris-ultraclaro px-2 py-0.5 text-xs">{{ nombre }}</span>
+                                    {% endfor %}
+                                </div>
+                                {% else %}
+                                <span class="italic text-gris-iconos">Sin permisos</span>
+                                {% endif %}
+                            </td>
+                            <td class="px-4 py-3 text-gris-texto">
+                                {% if rol.recibe_todos_los_cursos_marcados %}
+                                Todos los cursos con alertas
+                                {% elif rol.nombres_niveles %}
+                                {{ rol.nombres_niveles|join:", " }}
+                                {% else %}
+                                <span class="italic text-gris-iconos">No recibe</span>
+                                {% endif %}
+                            </td>
+                            <td class="px-4 py-3 text-center text-gris-texto">{{ rol.total_cuentas }}</td>
+                            <td class="px-4 py-3 text-center">
+                                {% if rol.del_sistema %}
+                                <span class="text-xs italic text-gris-iconos">Lo mantiene el sistema</span>
+                                {% else %}
+                                <div class="inline-flex items-center gap-2">
+                                    <a href="{% url 'editar_rol' rol.pk %}"
+                                        class="inline-flex items-center gap-1 rounded-lg border border-gris-iconos px-3 py-1.5 text-xs font-medium text-gris-texto transition-colors hover:border-azul hover:text-azul">
+                                        <i data-lucide="pencil" class="h-3 w-3"></i>
+                                        Editar
+                                    </a>
+                                    {% if rol.total_cuentas %}
+                                    <span title="Hay cuentas con este rol: cámbiales el rol para poder eliminarlo"
+                                        class="inline-flex items-center rounded-lg px-2 py-1.5 text-xs text-gris-iconos">En uso</span>
+                                    {% else %}
+                                    <form method="post" action="{% url 'eliminar_rol' rol.pk %}" class="inline"
+                                        onsubmit="return confirm('¿Eliminar este rol? Esta acción no se puede deshacer.');">
+                                        {% csrf_token %}
+                                        <button type="submit"
+                                            class="inline-flex items-center gap-1 rounded-lg border border-gris-iconos px-3 py-1.5 text-xs font-medium text-gris-texto transition-colors hover:border-rojo hover:text-rojo">
+                                            <i data-lucide="trash-2" class="h-3 w-3"></i>
+                                            Eliminar
+                                        </button>
+                                    </form>
+                                    {% endif %}
+                                </div>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="6" class="px-4 py-8 text-center text-sm text-gris-texto">No hay roles todavía.</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</section>
+{% endblock %}

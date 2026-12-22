@@ -10,6 +10,7 @@ from academico.models import (
     Curso,
     PeriodoAcademico,
 )
+from academico.services.periodos import asegurar_periodo
 from alertas.models import Funcionario, Cargo, Rol
 
 # Clases CSS reutilizables
@@ -145,13 +146,7 @@ class MatriculaForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         anio_actual = timezone.now().year
         # Asegurar que el periodo actual exista o preseleccionarlo
-        periodo_actual, _ = PeriodoAcademico.objects.get_or_create(
-            anio=anio_actual,
-            defaults={
-                "fecha_inicio": f"{anio_actual}-03-01",
-                "fecha_fin": f"{anio_actual}-12-31",
-            },
-        )
+        periodo_actual, _ = asegurar_periodo(anio_actual)
         if not self.instance.pk:
             self.fields["periodo"].initial = periodo_actual.pk
             self.fields["fecha_matricula"].initial = timezone.now().date()
@@ -189,13 +184,7 @@ class CursoForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         anio_actual = timezone.now().year
-        periodo_actual, _ = PeriodoAcademico.objects.get_or_create(
-            anio=anio_actual,
-            defaults={
-                "fecha_inicio": f"{anio_actual}-03-01",
-                "fecha_fin": f"{anio_actual}-12-31",
-            },
-        )
+        periodo_actual, _ = asegurar_periodo(anio_actual)
         if not self.instance.pk:
             self.fields["periodo"].initial = periodo_actual.pk
 

@@ -45,7 +45,7 @@
     {% endif %}
 
     <!-- Tabs -->
-    <div x-data="{ tab: '{% if request.GET.tab == 'carga_datos' or carga_archivo or carga_error %}carga_datos{% else %}matriculas{% endif %}' }">
+    <div x-data="{ tab: '{% if request.GET.tab == 'personal' %}personal{% elif request.GET.tab == 'cursos' %}cursos{% elif request.GET.tab == 'carga_datos' or carga_archivo or carga_error %}carga_datos{% else %}matriculas{% endif %}' }">
 
         <!-- Tab buttons -->
         <div class="flex gap-1 border-b border-gris-claro mb-6 overflow-x-auto">
@@ -90,6 +90,66 @@
                 <i data-lucide="file-text" class="h-4 w-4"></i>
                 Carga de Datos
             </button>
+            <button @click="tab = 'personal'"
+                :class="tab === 'personal' ? 'border-b-2 border-azul text-azul font-semibold' : 'text-gris-texto hover:text-negro-texto'"
+                class="flex items-center gap-2 px-4 py-2.5 text-sm transition-colors whitespace-nowrap">
+                <i data-lucide="user-plus" class="h-4 w-4"></i>
+                Personal
+            </button>
+            <a href="{% url 'simulador_correos' %}"
+                class="flex items-center gap-2 px-4 py-2.5 text-sm text-gris-texto transition-colors hover:text-negro-texto whitespace-nowrap">
+                <i data-lucide="mail" class="h-4 w-4"></i>
+                Simulador de correos
+            </a>
+            {% if puede_gestionar_accesos %}
+            <a href="{% url 'accesos' %}"
+                class="flex items-center gap-2 px-4 py-2.5 text-sm text-gris-texto transition-colors hover:text-negro-texto whitespace-nowrap">
+                <i data-lucide="shield-check" class="h-4 w-4"></i>
+                Accesos
+            </a>
+            {% endif %}
+        </div>
+
+        <!-- ═══════════════════ TAB PERSONAL ═══════════════════ -->
+        <div x-show="tab === 'personal'" x-cloak x-data="{ archivo: null }">
+            <section class="border border-gris-claro bg-blanco-tarjeta px-5 py-4 sm:px-5 sm:py-4">
+                <h2 class="mb-2 text-base font-bold text-azul">Cargar personal desde Excel</h2>
+                <p class="mb-4 text-sm text-gris-texto">
+                    Sube la planilla del personal del liceo. Para cada persona se crea su cargo, su ficha de funcionario y su cuenta,
+                    con la que ingresará con su correo institucional de Google. Primero verás un informe: nada se guardará hasta que confirmes.
+                </p>
+
+                <div class="mb-5 rounded-lg border border-azul-fondo bg-azul-fondo/30 p-4 text-sm text-gris-texto">
+                    <p class="font-bold text-azul-oscuro">Columnas de la planilla</p>
+                    <p class="mt-1">
+                        RUN, DV, Nombre, Paterno, Materno (opcional), Función y Correo. Se reconocen por su título, en cualquier orden.
+                    </p>
+                    <p class="mt-2">
+                        El rol de cada persona se asigna según su función (Director, Inspector general, Inspector, Docente, Asistente social
+                        o Informático; el resto queda como Funcionario). Quien ya existe en el sistema no se modifica.
+                    </p>
+                </div>
+
+                <form method="post" enctype="multipart/form-data" action="{% url 'revisar_personal' %}">
+                    {% csrf_token %}
+                    <label for="archivo-personal"
+                        class="flex min-h-[115px] cursor-pointer flex-col items-center justify-center rounded-[10px] border border-dashed border-gris-iconos px-4 text-center transition hover:border-azul hover:bg-azul-fondo/20">
+                        <i data-lucide="upload" class="mb-1 h-6 w-6 text-gris-texto" aria-hidden="true"></i>
+                        <span class="text-sm font-semibold text-gris-texto"
+                            x-text="archivo ? archivo.name : 'Subir planilla del personal'"></span>
+                        <span class="mt-1 text-[10px] text-gris-texto">Toca para elegir el archivo (.xlsx)</span>
+                        <input id="archivo-personal" type="file" accept=".xlsx" name="archivo" class="sr-only" required
+                            @change="archivo = $event.target.files[0]">
+                    </label>
+
+                    <div class="mt-6 flex justify-end">
+                        <button type="submit"
+                            class="w-full rounded-full bg-azul px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-azul-oscuro sm:w-[223px]">
+                            Revisar archivo
+                        </button>
+                    </div>
+                </form>
+            </section>
         </div>
 
         <!-- ═══════════════════ TAB MATRÍCULAS ═══════════════════ -->
@@ -221,11 +281,29 @@
                                     {% endif %}
                                 </td>
                                 <td class="px-4 py-3 text-center">
-                                    <a href="{% url 'editar_curso_admin' curso.pk %}"
-                                        class="inline-flex items-center gap-1 rounded-lg border border-gris-iconos px-3 py-1.5 text-xs font-medium text-gris-texto transition-colors hover:border-azul hover:text-azul">
-                                        <i data-lucide="pencil" class="h-3 w-3"></i>
-                                        Editar
-                                    </a>
+                                    <div class="inline-flex items-center gap-2">
+                                        <a href="{% url 'editar_curso_admin' curso.pk %}"
+                                            class="inline-flex items-center gap-1 rounded-lg border border-gris-iconos px-3 py-1.5 text-xs font-medium text-gris-texto transition-colors hover:border-azul hover:text-azul">
+                                            <i data-lucide="pencil" class="h-3 w-3"></i>
+                                            Editar
+                                        </a>
+                                        {% if curso.total_matriculas %}
+                                        <span title="Tiene alumnos matriculados: no se puede eliminar"
+                                            class="inline-flex items-center rounded-lg px-2 py-1.5 text-xs text-gris-iconos">
+                                            {{ curso.total_matriculas }} alumno{{ curso.total_matriculas|pluralize }}
+                                        </span>
+                                        {% else %}
+                                        <form method="post" action="{% url 'eliminar_curso' curso.pk %}" class="inline"
+                                            onsubmit="return confirm('¿Eliminar este curso? Esta acción no se puede deshacer.');">
+                                            {% csrf_token %}
+                                            <button type="submit"
+                                                class="inline-flex items-center gap-1 rounded-lg border border-gris-iconos px-3 py-1.5 text-xs font-medium text-gris-texto transition-colors hover:border-rojo hover:text-rojo">
+                                                <i data-lucide="trash-2" class="h-3 w-3"></i>
+                                                Eliminar
+                                            </button>
+                                        </form>
+                                        {% endif %}
+                                    </div>
                                 </td>
                             </tr>
                             {% endfor %}

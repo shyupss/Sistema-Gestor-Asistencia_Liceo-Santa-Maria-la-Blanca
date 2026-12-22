@@ -1,0 +1,81 @@
+{% extends 'base.html' %}
+
+{% block title %}{{ page_title }}{% endblock %}
+
+{% block content %}
+<section class="mx-auto md:max-w-[90%] px-4 py-5 sm:px-6 sm:py-8">
+
+    {% include 'components/global/child_page_title.html' with parent_page_title='Cuentas' url='/administracion/accesos/cuentas/' %}
+
+    {% if messages %}
+    <div class="mb-6 space-y-2">
+        {% for message in messages %}
+        <div class="flex items-center gap-3 rounded-lg px-4 py-3 text-sm font-medium
+            {% if message.tags == 'success' %}bg-verde-claro text-verde-oscuro border border-verde-contraste
+            {% else %}bg-rojo-claro text-rojo-oscuro border border-rojo-contraste{% endif %}">
+            <i data-lucide="{% if message.tags == 'success' %}check-circle{% else %}alert-circle{% endif %}" class="h-4 w-4 shrink-0"></i>
+            {{ message }}
+        </div>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    <div class="rounded-lg border border-gris-claro bg-blanco-tarjeta p-4 shadow-sm md:max-w-2xl md:p-8">
+        <h2 class="mb-6 flex items-center gap-2 text-lg font-bold text-azul">
+            <i data-lucide="key-round" class="h-5 w-5"></i>
+            {{ page_title }}
+        </h2>
+
+        <dl class="mb-6 grid grid-cols-1 gap-3 rounded-lg bg-gris-ultraclaro p-4 text-sm sm:grid-cols-2">
+            <div>
+                <dt class="text-xs font-medium text-gris-texto">Funcionario</dt>
+                <dd class="font-medium text-negro-texto">{{ funcionario.nombre }}</dd>
+            </div>
+            <div>
+                <dt class="text-xs font-medium text-gris-texto">Cargo</dt>
+                <dd class="text-negro-texto">{{ funcionario.cargo.nombre }}</dd>
+            </div>
+            <div class="sm:col-span-2">
+                <dt class="text-xs font-medium text-gris-texto">Entrará con Google usando este correo</dt>
+                <dd class="text-negro-texto">{{ funcionario.email }}</dd>
+            </div>
+            {% if cuenta %}
+            <div class="sm:col-span-2">
+                <dt class="text-xs font-medium text-gris-texto">Rol actual</dt>
+                <dd class="text-negro-texto">{{ cuenta.rol.nombre }}</dd>
+            </div>
+            {% endif %}
+        </dl>
+
+        <form method="post">
+            {% csrf_token %}
+            <label for="{{ form.rol.id_for_label }}" class="mb-1.5 block text-sm font-medium text-negro-texto">
+                {% if cuenta %}Nuevo rol{% else %}Rol{% endif %} <span class="ml-0.5 text-rojo">*</span>
+            </label>
+            {{ form.rol }}
+            {% for error in form.rol.errors %}<p class="mt-1 text-xs text-rojo">{{ error }}</p>{% endfor %}
+            {% if rol_sugerido %}
+            <p class="mt-1.5 text-xs text-gris-texto">Viene preseleccionado el rol por defecto del cargo: «{{ rol_sugerido.nombre }}».</p>
+            {% elif not cuenta %}
+            <p class="mt-1.5 text-xs text-gris-texto">Este cargo no tiene un rol por defecto: elige uno.</p>
+            {% endif %}
+            <p class="mt-3 text-xs text-gris-texto">
+                El rol define los permisos, los cursos que ve y los correos de alerta que recibe. Se crean y editan en la pestaña
+                <a href="{% url 'accesos' %}" class="font-semibold text-azul hover:underline">Roles</a>.
+            </p>
+
+            <div class="mt-6 flex items-center justify-end gap-3">
+                <a href="{% url 'cuentas' %}"
+                    class="flex items-center gap-1.5 rounded-lg border border-gris-iconos px-5 py-2.5 text-sm font-semibold text-gris-texto transition-colors hover:bg-gris-ultraclaro">
+                    Cancelar
+                </a>
+                <button type="submit"
+                    class="flex items-center gap-1.5 rounded-lg bg-azul px-5 py-2.5 text-sm font-semibold text-blanco transition-colors hover:bg-azul-oscuro">
+                    <i data-lucide="save" class="h-4 w-4"></i>
+                    {{ boton }}
+                </button>
+            </div>
+        </form>
+    </div>
+</section>
+{% endblock %}

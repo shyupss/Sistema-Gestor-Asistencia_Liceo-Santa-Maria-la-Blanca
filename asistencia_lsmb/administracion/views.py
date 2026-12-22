@@ -4,12 +4,14 @@ from io import BytesIO
 
 from django.contrib import messages
 from django.conf import settings
-from django.db import transaction
+from django.db import IntegrityError, transaction
+from django.db.models import Count
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
+from academico.services.periodos import asegurar_periodo, crear_cursos_base, motivos_para_conservar_curso
 from academico.models import (
     Alumno,
     AlumnoApoderado,
@@ -24,7 +26,10 @@ from kombu.exceptions import OperationalError
 from redis.exceptions import RedisError
 from alertas.models import Cargo, Funcionario
 
+from .services import accesos as servicio_accesos
 from .services import ambiente_prueba as servicio_ambiente_prueba
+from .services import personal_web
+from .services.accesos import AccesosError
 from .services.carga_archivos import (
     ArchivoCargaError,
     REQUIRED_HEADER_LABELS,
@@ -32,10 +37,13 @@ from .services.carga_archivos import (
     validar_archivo_carga,
 )
 from .models import CargaDatos
-from .permisos import requiere_cargar_datos
+from alertas.services.identidad import funcionario_actual
+from .permisos import puede_gestionar_accesos, requiere_cargar_datos
 from academico.constantes import ESTADO_MATRICULA_VIGENTE, ESTADOS_MATRICULA
 from .tasks import procesar_carga_datos
 
+from .forms_cuentas import FuncionarioConCuentaForm, FuncionarioEdicionForm
+from .services.cuentas import CuentaError
 from .forms import (
     AlumnoApoderadoForm,
     AlumnoForm,
@@ -143,14 +151,8 @@ def pagina_administracion(request):
             },
         )
 
-    # Garantizar que al menos exista el período del año actual
-    PeriodoAcademico.objects.get_or_create(
-        anio=anio_actual,
-        defaults={
-            "fecha_inicio": f"{anio_actual}-03-01",
-            "fecha_fin": f"{anio_actual}-12-31",
-        },
-    )
+    # Garantizar que al menos exista el período del año actual (nace con los 12 cursos base)
+    asegurar_periodo(anio_actual)
 
     matriculas = list(
         Matricula.objects.filter(fecha_termino__isnull=True)
@@ -165,6 +167,7 @@ def pagina_administracion(request):
 
     cursos = (
         Curso.objects.select_related("periodo", "profesor_jefe")
+        .annotate(total_matriculas=Count("matriculas"))
         .order_by("-periodo__anio", "nivel", "grupo")
     )
 
@@ -233,6 +236,7 @@ def pagina_administracion(request):
             "tipo_carga": tipo_carga,
             "cabeceras_carga": REQUIRED_HEADER_LABELS,
             "permitir_ambiente_prueba": settings.PERMITIR_AMBIENTE_PRUEBA,
+            "puede_gestionar_accesos": puede_gestionar_accesos(funcionario_actual(request)),
         },
     )
 
@@ -442,6 +446,78 @@ def preparar_ambiente_prueba(request):
     return redirect("administracion")
 
 
+# ─────────────────────────── Personal (cuentas desde el Excel) ───────────────
+
+TAB_PERSONAL = "/administracion/?tab=personal"
+
+
+def _informe_personal(request, filas, resultado):
+    """Pantalla del informe de la carga de personal. Solo ofrece confirmar si no hay problemas y hay algo nuevo."""
+    puede_confirmar = not resultado.problemas and bool(resultado.cuentas_nuevas or resultado.funcionarios_nuevos)
+    return render(request, "administracion/personal_informe.html", {
+        "page_title": "Carga de personal",
+        "resultado": resultado,
+        "mapeo": [
+            {"funcion": funcion, "cargo": cargo, "rol": rol, "personas": personas}
+            for (funcion, cargo, rol), personas in sorted(
+                resultado.mapeo.items(), key=lambda item: (item[0][2], item[0][0].lower()),
+            )
+        ],
+        "cuentas_por_rol": sorted(resultado.cuentas_por_rol.items()),
+        "puede_confirmar": puede_confirmar,
+        "datos": personal_web.empaquetar(filas, request.user.pk) if puede_confirmar else "",
+    })
+
+
+@requiere_cargar_datos
+@require_POST
+def revisar_personal(request):
+    """Lee la planilla subida y muestra el informe de lo que se crearía, sin guardar nada."""
+    archivo = request.FILES.get("archivo")
+    if archivo is None:
+        messages.error(request, "Elige el archivo Excel (.xlsx) del personal.")
+        return redirect(TAB_PERSONAL)
+    try:
+        filas = personal_web.leer_subida(archivo)
+        resultado = servicio_accesos.crear_accesos(filas, aplicar=False)
+    except AccesosError as exc:
+        messages.error(request, str(exc))
+        return redirect(TAB_PERSONAL)
+    return _informe_personal(request, filas, resultado)
+
+
+@requiere_cargar_datos
+@require_POST
+def confirmar_personal(request):
+    """Crea los cargos, funcionarios y cuentas del informe. Todo o nada: con un solo problema no guarda nada."""
+    try:
+        filas = personal_web.desempaquetar(request.POST.get("datos", ""), request.user.pk)
+        resultado = servicio_accesos.crear_accesos(filas, aplicar=True)
+    except AccesosError as exc:
+        messages.error(request, str(exc))
+        return redirect(TAB_PERSONAL)
+    except IntegrityError:
+        messages.error(
+            request, "El personal cambió mientras confirmabas. No se guardó nada: sube el archivo de nuevo.",
+        )
+        return redirect(TAB_PERSONAL)
+    if not resultado.aplicado:
+        # Algo cambió desde el informe (por ejemplo, alguien creó a una de esas personas con otros datos).
+        return _informe_personal(request, filas, resultado)
+    por_rol = ", ".join(f"{cantidad} {rol}" for rol, cantidad in sorted(resultado.cuentas_por_rol.items()))
+    mensaje = (
+        f"Personal cargado. Funcionarios nuevos: {resultado.funcionarios_nuevos}. "
+        f"Cuentas nuevas: {resultado.cuentas_nuevas}" + (f" ({por_rol})" if por_rol else "") + ". "
+        f"Ya tenían cuenta: {resultado.ya_existian}."
+    )
+    if resultado.roles_nuevos:
+        mensaje += f" Roles creados: {', '.join(resultado.roles_nuevos)}."
+    if resultado.avisos:
+        mensaje += " " + " ".join(resultado.avisos)
+    messages.success(request, mensaje)
+    return redirect(TAB_PERSONAL)
+
+
 # ─────────────────────────── Cargos y Periodos ───────────────────────────────
 
 @requiere_cargar_datos
@@ -470,8 +546,14 @@ def crear_periodo(request):
     if request.method == "POST":
         form = PeriodoForm(request.POST)
         if form.is_valid():
-            periodo = form.save()
-            messages.success(request, f"Período Académico {periodo.anio} creado exitosamente.")
+            with transaction.atomic():
+                periodo = form.save()
+                cursos_creados = crear_cursos_base(periodo)
+            messages.success(
+                request,
+                f"Período Académico {periodo.anio} creado exitosamente con {cursos_creados} cursos "
+                "(I a IV medio, A a C), sin profesor jefe.",
+            )
             next_url = request.GET.get("next") or request.POST.get("next")
             if next_url:
                 return redirect(next_url)
@@ -735,18 +817,42 @@ def editar_curso(request, curso_id):
     })
 
 
+@requiere_cargar_datos
+@require_POST
+def eliminar_curso(request, curso_id):
+    curso = get_object_or_404(Curso.objects.select_related("periodo"), pk=curso_id)
+    nombre = f"{curso.nivel_romano}° Medio {curso.grupo} ({curso.periodo.anio})"
+    motivos = motivos_para_conservar_curso(curso)
+    if motivos:
+        messages.error(request, f"No se puede eliminar el curso {nombre}: {', '.join(motivos)}.")
+    else:
+        curso.delete()
+        messages.success(request, f"Curso {nombre} eliminado.")
+    return redirect("/administracion/?tab=cursos")
+
+
 # ─────────────────────────── Funcionarios ────────────────────────────────────
 
 @requiere_cargar_datos
 def crear_funcionario(request):
+    # Quien además puede gestionar accesos crea la cuenta de acceso en el mismo paso (casilla opcional).
+    clase = FuncionarioConCuentaForm if puede_gestionar_accesos(funcionario_actual(request)) else FuncionarioForm
     if request.method == "POST":
-        form = FuncionarioForm(request.POST)
+        form = clase(request.POST)
         if form.is_valid():
-            funcionario = form.save()
-            messages.success(request, f"Funcionario {funcionario.nombre} creado exitosamente.")
-            return redirect("administracion")
+            try:
+                funcionario = form.save()
+            except CuentaError as error:
+                messages.error(request, str(error))
+            else:
+                mensaje = f"Funcionario {funcionario.nombre} creado exitosamente."
+                cuenta = getattr(form, "cuenta", None)
+                if cuenta is not None:
+                    mensaje += f" Su cuenta quedó creada con el rol «{cuenta.rol.nombre}»: entrará con Google usando {funcionario.email}."
+                messages.success(request, mensaje)
+                return redirect("administracion")
     else:
-        form = FuncionarioForm()
+        form = clase()
 
     return render(request, "administracion/funcionario_form.html", {
         "page_title": "Nuevo Funcionario",
@@ -758,13 +864,13 @@ def crear_funcionario(request):
 def editar_funcionario(request, funcionario_id):
     funcionario = get_object_or_404(Funcionario, pk=funcionario_id)
     if request.method == "POST":
-        form = FuncionarioForm(request.POST, instance=funcionario)
+        form = FuncionarioEdicionForm(request.POST, instance=funcionario)
         if form.is_valid():
             form.save()
             messages.success(request, f"Funcionario {funcionario.nombre} actualizado exitosamente.")
             return redirect("administracion")
     else:
-        form = FuncionarioForm(instance=funcionario)
+        form = FuncionarioEdicionForm(instance=funcionario)
 
     return render(request, "administracion/funcionario_form.html", {
         "page_title": "Editar Funcionario",

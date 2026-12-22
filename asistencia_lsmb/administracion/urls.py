@@ -1,5 +1,5 @@
 from django.urls import path
-from administracion import views
+from administracion import views, views_correos, views_cuentas, views_roles
 
 urlpatterns = [
     path("", views.pagina_administracion, name="administracion"),
@@ -13,9 +13,25 @@ urlpatterns = [
     path("matricula/<int:matricula_id>/editar/", views.editar_matricula, name="editar_matricula"),
     path("cursos/nuevo/", views.crear_curso, name="crear_curso_admin"),
     path("cursos/<int:curso_id>/editar/", views.editar_curso, name="editar_curso_admin"),
+    path("cursos/<int:curso_id>/eliminar/", views.eliminar_curso, name="eliminar_curso"),
     path("funcionarios/nuevo/", views.crear_funcionario, name="crear_funcionario"),
     path("funcionarios/<int:funcionario_id>/editar/", views.editar_funcionario, name="editar_funcionario"),
     path("cargos/nuevo/", views.crear_cargo, name="crear_cargo"),
+    path("personal/revisar/", views.revisar_personal, name="revisar_personal"),
+    path("personal/confirmar/", views.confirmar_personal, name="confirmar_personal"),
+    path("correos/", views_correos.simulador_correos, name="simulador_correos"),
+    path("correos/enviar-todos/", views_correos.simulador_correos_enviar_todos, name="simulador_correos_enviar_todos"),
+    path("correos/<int:funcionario_id>/", views_correos.simulador_correo_vista_previa, name="simulador_correo_vista_previa"),
+    path("correos/<int:funcionario_id>/enviar/", views_correos.simulador_correo_enviar, name="simulador_correo_enviar"),
+    path("accesos/", views_roles.accesos, name="accesos"),
+    path("accesos/roles/nuevo/", views_roles.crear_rol, name="crear_rol"),
+    path("accesos/roles/<int:rol_id>/editar/", views_roles.editar_rol, name="editar_rol"),
+    path("accesos/roles/<int:rol_id>/eliminar/", views_roles.eliminar_rol, name="eliminar_rol"),
+    path("accesos/cuentas/", views_cuentas.cuentas, name="cuentas"),
+    path("accesos/cuentas/<int:funcionario_id>/crear/", views_cuentas.crear_cuenta, name="crear_cuenta"),
+    path("accesos/cuentas/<int:cuenta_id>/rol/", views_cuentas.cambiar_rol_cuenta, name="cambiar_rol_cuenta"),
+    path("accesos/cuentas/<int:cuenta_id>/activar/", views_cuentas.activar_cuenta, name="activar_cuenta"),
+    path("accesos/cuentas/<int:cuenta_id>/desactivar/", views_cuentas.desactivar_cuenta, name="desactivar_cuenta"),
     path("periodos/nuevo/", views.crear_periodo, name="crear_periodo"),
     path("periodos/<int:periodo_id>/editar/", views.editar_periodo, name="editar_periodo"),
 ]

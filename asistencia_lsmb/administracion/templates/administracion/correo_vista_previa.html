@@ -1,0 +1,72 @@
+{% extends 'base.html' %}
+
+{% block title %}{{ page_title }}{% endblock %}
+
+{% block content %}
+<section class="mx-auto md:max-w-[90%] px-4 py-5 sm:px-6 sm:py-8">
+
+    {% include 'components/global/child_page_title.html' with parent_page_title='Simulador de correos' url='/administracion/correos/' %}
+
+    {% if messages %}
+    <div class="mb-6 space-y-2">
+        {% for message in messages %}
+        <div class="flex items-center gap-3 rounded-lg px-4 py-3 text-sm font-medium
+            {% if message.tags == 'success' %}bg-verde-claro text-verde-oscuro border border-verde-contraste
+            {% else %}bg-rojo-claro text-rojo-oscuro border border-rojo-contraste{% endif %}">
+            <i data-lucide="{% if message.tags == 'success' %}check-circle{% else %}alert-circle{% endif %}" class="h-4 w-4 shrink-0"></i>
+            {{ message }}
+        </div>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    <div class="rounded-lg border border-gris-claro bg-blanco-tarjeta p-4 shadow-sm md:p-8">
+        <h2 class="mb-1 flex items-center gap-2 text-lg font-bold text-azul">
+            <i data-lucide="eye" class="h-5 w-5"></i>
+            Correo de {{ fila.funcionario.nombre }}
+        </h2>
+        <p class="mb-5 text-sm text-gris-texto">
+            {{ fila.rol }} ·
+            {% if fila.tiene_correo %}{{ fila.funcionario.email }}{% else %}sin correo registrado{% endif %}
+        </p>
+
+        {% if correo %}
+        <div class="mb-5 rounded-lg border border-gris-claro bg-gris-ultraclaro px-4 py-3 text-sm">
+            <span class="font-semibold text-negro-texto">Asunto:</span>
+            <span class="text-negro-texto">{{ correo.asunto }}</span>
+        </div>
+
+        <iframe title="Vista previa del correo" sandbox="" srcdoc="{{ correo.html|force_escape }}"
+            class="mb-6 h-[600px] w-full rounded-lg border border-gris-claro bg-white"></iframe>
+
+        <details class="mb-6 rounded-lg border border-gris-claro">
+            <summary class="cursor-pointer px-4 py-3 text-sm font-medium text-negro-texto">Versión en texto plano</summary>
+            <pre class="overflow-x-auto whitespace-pre-wrap border-t border-gris-claro px-4 py-3 text-xs text-gris-texto">{{ correo.texto|force_escape }}</pre>
+        </details>
+
+        <form method="post" action="{% url 'simulador_correo_enviar' fila.funcionario.pk %}"
+            class="flex flex-col gap-3 md:flex-row md:items-end">
+            {% csrf_token %}
+            <div class="flex-1">
+                <label for="destino" class="mb-1.5 block text-sm font-medium text-negro-texto">
+                    Enviar esta prueba a <span class="text-rojo ml-0.5">*</span>
+                </label>
+                <input type="email" id="destino" name="destino" value="{{ destino }}" required maxlength="254"
+                    placeholder="correo@ejemplo.cl"
+                    class="w-full rounded-lg border border-gris-iconos py-2.5 px-3 text-sm text-negro-texto placeholder:text-gris-iconos focus:border-azul focus:outline-none focus:ring-1 focus:ring-azul">
+            </div>
+            <button type="submit"
+                class="inline-flex items-center justify-center gap-2 rounded-lg bg-azul px-4 py-2.5 text-sm font-semibold text-blanco transition-colors hover:bg-azul-oscuro">
+                <i data-lucide="send" class="h-4 w-4"></i>
+                Enviar prueba
+            </button>
+        </form>
+        {% else %}
+        <div class="flex items-start gap-3 rounded-lg border border-azul-fondo bg-azul-fondo/30 px-4 py-3 text-sm text-azul-oscuro">
+            <i data-lucide="info" class="mt-0.5 h-5 w-5 shrink-0"></i>
+            <div>Hoy no tiene alertas que informar según su rol y sus cursos, así que no recibiría ningún correo.</div>
+        </div>
+        {% endif %}
+    </div>
+</section>
+{% endblock %}
