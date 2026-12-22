@@ -1,0 +1,78 @@
+{% extends 'base.html' %}
+
+{% block title %}Ver como{% endblock %}
+
+{% block content %}
+<section class="mx-auto md:max-w-[90%] px-4 py-5 sm:px-6 sm:py-8">
+    <div class="rounded-lg bg-blanco-tarjeta p-4 border border-gris-claro shadow-sm md:p-8 max-w-xl mx-auto">
+        <h2 class="text-lg font-bold text-azul mb-2 flex items-center gap-2">
+            <i data-lucide="eye" class="h-5 w-5"></i>
+            Ver como otro rol
+        </h2>
+        <p class="mb-6 text-sm text-gris-texto">
+            Mira el sistema tal como lo vería quien tiene el rol que elijas. Si el rol ve solo ciertos cursos
+            (por ejemplo, un profesor jefe), elige también cuáles. Es solo lectura: no se puede guardar nada
+            mientras tanto, y desde el aviso amarillo puedes salir cuando quieras.
+        </p>
+
+        {% if error %}
+        <div class="mb-4 flex items-center gap-3 rounded-lg px-4 py-3 text-sm font-medium bg-rojo-claro text-rojo-oscuro border border-rojo-contraste">
+            <i data-lucide="alert-circle" class="h-4 w-4 shrink-0"></i>
+            {{ error }}
+        </div>
+        {% endif %}
+
+        <form method="post" x-data="{ alcance: '{{ alcance_inicial }}' }">
+            {% csrf_token %}
+
+            <div class="space-y-4">
+                <div>
+                    <label for="ver-como-rol" class="mb-1.5 block text-sm font-medium text-negro-texto">Rol</label>
+                    <select id="ver-como-rol" name="rol" required
+                        class="w-full rounded-lg border border-gris-iconos py-2.5 px-3 text-sm text-negro-texto focus:border-azul focus:outline-none focus:ring-1 focus:ring-azul bg-white"
+                        @change="alcance = $event.target.selectedOptions[0].dataset.alcance || ''">
+                        <option value="" data-alcance="">— Elige un rol —</option>
+                        {% for rol in roles %}
+                        <option value="{{ rol.pk }}" data-alcance="{{ rol.alcance }}" {% if rol.pk == rol_elegido_id %}selected{% endif %}>{{ rol.nombre }} · {{ rol.get_alcance_display }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <!-- Solo los roles de cursos seleccionados necesitan elegir cursos -->
+                <fieldset x-show="alcance === '{{ ALCANCE_SELECCIONADOS }}'" {% if alcance_inicial != ALCANCE_SELECCIONADOS %}x-cloak{% endif %}>
+                    <legend class="mb-1.5 block text-sm font-medium text-negro-texto">Cursos que tiene este rol</legend>
+                    {% if cursos %}
+                    <div class="grid grid-cols-3 gap-2 sm:grid-cols-4">
+                        {% for curso in cursos %}
+                        <label class="flex items-center gap-2 rounded-lg border border-gris-claro px-3 py-2 text-sm text-negro-texto">
+                            <input type="checkbox" name="cursos" value="{{ curso.pk }}"
+                                class="h-4 w-4 rounded border-gris-iconos text-azul focus:ring-azul"
+                                {% if curso.pk in cursos_elegidos_ids %}checked{% endif %}>
+                            {{ curso }}
+                        </label>
+                        {% endfor %}
+                    </div>
+                    <p class="mt-2 text-xs text-gris-texto">Sin marcar ninguno, verás el sistema como alguien sin cursos asignados.</p>
+                    {% else %}
+                    <p class="text-sm text-gris-texto">
+                        {% if sin_periodo %}No hay un período académico para este año.{% else %}Este período no tiene cursos.{% endif %}
+                        Verás el sistema como alguien sin cursos asignados.
+                    </p>
+                    {% endif %}
+                </fieldset>
+            </div>
+
+            <div class="mt-6 flex items-center gap-3">
+                <button type="submit"
+                    class="inline-flex items-center gap-2 rounded-lg bg-azul px-4 py-2.5 text-sm font-semibold text-blanco transition-colors hover:bg-azul-oscuro">
+                    <i data-lucide="eye" class="h-4 w-4"></i>
+                    Ver como este rol
+                </button>
+                {% if simulado %}
+                <span class="text-xs text-gris-texto">Ahora estás viendo como <strong>{{ simulado.rol.nombre }}</strong>.</span>
+                {% endif %}
+            </div>
+        </form>
+    </div>
+</section>
+{% endblock %}

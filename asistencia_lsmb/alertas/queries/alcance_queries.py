@@ -3,11 +3,15 @@
 Solo dependen de Rol.alcance, de RolPermiso y del código de permiso recibido;
 nunca de nombres de roles ni de estados. Un funcionario tiene acceso solo si
 está activo y tiene una cuenta activa.
+
+Las tres funciones aceptan también la identidad simulada de «Ver como»
+(alertas/funcionario_simulado.py): deciden con el rol y los cursos elegidos.
 """
 from django.db.models import Q
 
 from academico.models import Curso, Matricula
-from alertas.models import Cuenta, FuncionarioCurso, Rol
+from alertas.funcionario_simulado import es_simulado
+from alertas.models import Cuenta, FuncionarioCurso, Rol, RolPermiso
 from alertas.queries.matricula_queries import matriculas_activas
 
 
@@ -17,9 +21,18 @@ def _cuentas_con_acceso(funcionario):
 
 def tiene_permiso(funcionario, codigo):
     """True si el funcionario tiene acceso y el rol de su cuenta tiene el permiso `codigo`."""
+    if es_simulado(funcionario):
+        return RolPermiso.objects.filter(rol=funcionario.rol, permiso__codigo=codigo).exists()
     return _cuentas_con_acceso(funcionario).filter(
         rol__permisos_asignados__permiso__codigo=codigo,
     ).exists()
+
+
+def ve_todos_los_cursos(funcionario):
+    """True si el funcionario tiene acceso y el alcance de su rol es "todos" (no hay que filtrar por curso)."""
+    if es_simulado(funcionario):
+        return funcionario.rol.alcance == Rol.ALCANCE_TODOS
+    return _cuentas_con_acceso(funcionario).filter(rol__alcance=Rol.ALCANCE_TODOS).exists()
 
 
 def cursos_en_alcance(funcionario, periodo):
@@ -29,8 +42,13 @@ def cursos_en_alcance(funcionario, periodo):
     - Alcance "todos": todos los cursos del período.
     - Alcance "seleccionados": los asignados en FuncionarioCurso más aquellos
       donde es Curso.profesor_jefe, sin duplicados.
+    - Identidad simulada: todos si su rol es "todos"; si no, los cursos elegidos.
     """
     cursos = Curso.objects.filter(periodo=periodo)
+    if es_simulado(funcionario):
+        if funcionario.rol.alcance == Rol.ALCANCE_TODOS:
+            return cursos
+        return cursos.filter(pk__in=funcionario.curso_ids)
     cuenta = _cuentas_con_acceso(funcionario).select_related("rol").first()
     if cuenta is None:
         return cursos.none()

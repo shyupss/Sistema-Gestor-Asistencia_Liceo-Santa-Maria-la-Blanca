@@ -1,3 +1,4 @@
+{% load ver_como %}
 <div x-data="{ open: false }" class="block lg:hidden fixed bottom-0 left-0 right-0 z-50">
 
     <!-- Fondo oscuro al abrir -->
@@ -30,6 +31,10 @@
         {% include 'components/base/navbar-mobile-secondary-button.html' with url_name='alumnos' icon='users' label='Estudiantes' %}
         {% include 'components/base/navbar-mobile-secondary-button.html' with url_name='cursos' icon='book-open' label='Cursos' %}
         {% include 'components/base/navbar-mobile-secondary-button.html' with url_name='administracion' icon='settings' label='Administración' %}
+        {% puede_ver_como as mostrar_ver_como %}
+        {% if mostrar_ver_como %}
+        {% include 'components/base/navbar-mobile-secondary-button.html' with url_name='ver_como' icon='eye' label='Ver como' %}
+        {% endif %}
 
     </div>
 

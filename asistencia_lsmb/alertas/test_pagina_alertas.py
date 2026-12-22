@@ -254,5 +254,5 @@ class ConsultasTests(PaginaAlertasBase):
         self.assertEqual(self._contar(), pocas)
         self.assertEqual(self._contar(page=2), pocas)
         # Lo importante es que no crezca con las alertas. El tope incluye las consultas de la campana del header
-        # (≈8: funcionario, período, alcance, conteo, lista, estados y cursos).
-        self.assertLessEqual(pocas, 20)
+        # (≈8: funcionario, período, alcance, conteo, lista, estados y cursos) y la del permiso de «Ver como» del menú.
+        self.assertLessEqual(pocas, 21)

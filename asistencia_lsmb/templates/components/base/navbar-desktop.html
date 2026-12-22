@@ -1,4 +1,4 @@
-{% load static %}
+{% load static ver_como %}
 <!-- Navbar Desktop -->
 <nav class="hidden lg:block w-full bg-blanco-tarjeta border-b border-gris-claro shadow-md">
     <div class="px-1">
@@ -11,6 +11,10 @@
             {% include 'components/base/navbar-desktop-button.html' with url_name='alumnos' icon='users' label='Estudiantes' %}
             {% include 'components/base/navbar-desktop-button.html' with url_name='cursos' icon='book-open' label='Cursos' %}
             {% include 'components/base/navbar-desktop-button.html' with url_name='administracion' icon='settings' label='Administración' %}
+            {% puede_ver_como as mostrar_ver_como %}
+            {% if mostrar_ver_como %}
+            {% include 'components/base/navbar-desktop-button.html' with url_name='ver_como' icon='eye' label='Ver como' %}
+            {% endif %}
         </div>
     </div>
 </nav>

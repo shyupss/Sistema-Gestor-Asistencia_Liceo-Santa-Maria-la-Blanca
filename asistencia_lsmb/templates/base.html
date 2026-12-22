@@ -1,5 +1,5 @@
 <!-- templates/base.html -->
-{% load static %}
+{% load static ver_como %}
 <!DOCTYPE html>
 <html lang="es">
 
@@ -120,6 +120,8 @@
 <body class="bg-blanco-fondo">
 
     {% include 'components/base/header.html' %}
+
+    {% banner_ver_como %}
 
     {% include 'components/base/navbar-desktop.html' %}
 

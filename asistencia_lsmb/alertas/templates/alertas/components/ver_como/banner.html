@@ -1,0 +1,24 @@
+{% if simulado %}
+<!-- Aviso de «Ver como»: visible en todas las páginas mientras dura la simulación -->
+<div class="bg-amarillo-fondo border-b border-amarillo text-amarillo-oscuro px-4 py-2 text-sm flex flex-wrap items-center justify-between gap-2" role="status">
+    <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <i data-lucide="eye" class="h-4 w-4 shrink-0"></i>
+        <span>
+            Estás viendo el sistema como <strong>{{ simulado.rol.nombre }}</strong>{% if cursos %}
+            · cursos: {% for curso in cursos %}{{ curso }}{% if not forloop.last %}, {% endif %}{% endfor %}{% endif %}
+            · <strong>solo lectura</strong>
+        </span>
+    </div>
+    <div class="flex items-center gap-3">
+        <a href="{% url 'ver_como' %}" class="font-semibold underline hover:no-underline">Cambiar</a>
+        <form method="post" action="{% url 'ver_como_salir' %}">
+            <input type="hidden" name="csrfmiddlewaretoken" value="{{ csrf }}">
+            <input type="hidden" name="next" value="{{ next }}">
+            <button type="submit"
+                class="rounded-lg bg-amarillo-oscuro px-3 py-1 text-xs font-semibold text-blanco transition-colors hover:opacity-90">
+                Salir
+            </button>
+        </form>
+    </div>
+</div>
+{% endif %}

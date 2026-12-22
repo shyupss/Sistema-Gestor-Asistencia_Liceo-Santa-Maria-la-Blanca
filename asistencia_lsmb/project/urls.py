@@ -21,6 +21,7 @@ from django.conf.urls.static import static
 from inicio import views as inicio_views
 from academico import views as academico_views
 from academico import perfiles_views
+from alertas.views import ver_como as ver_como_views
 
 urlpatterns = [
     path('admin/', admin.site.urls),
@@ -28,6 +29,8 @@ urlpatterns = [
     path('oauth/google/', inicio_views.iniciar_login_google, name='google_login'),
     path('oauth/google/callback/', inicio_views.callback_google, name='google_callback'),
     path('logout/', inicio_views.cerrar_sesion, name='logout'),
+    path('ver-como/', ver_como_views.pagina_ver_como, name='ver_como'),
+    path('ver-como/salir/', ver_como_views.salir_ver_como, name='ver_como_salir'),
     path('alumnos/', academico_views.pagina_alumnos, name = 'alumnos'),
     path('alumnos/<int:alumno_id>/', perfiles_views.perfil_alumno, name='perfil_alumno'),
     path('cursos/', academico_views.pagina_cursos, name= 'cursos'),
