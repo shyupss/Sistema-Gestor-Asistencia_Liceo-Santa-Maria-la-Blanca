@@ -1,4 +1,5 @@
-<!-- TODO: Manejar rueda y badge dinamicamente según umbrales; CONECTAR CON BACKEND -->
+{% load estilos_nivel %}
+{% estilo_nivel curso.estado_asistencia as estilo %}
 <div class="bg-blanco-tarjeta rounded-2xl border border-gris-iconos shadow-md flex flex-col h-full overflow-hidden">
     <!-- Contenido de la tarjeta -->
     <div class="p-4 flex-grow space-y-4">
@@ -21,27 +22,10 @@
             <div class="flex flex-col items-center">
                 <span class="text-[11px] text-gris-texto font-medium mb-1">Asistencia</span>
                 
-                {% if curso.estado_asistencia == 'Óptimo' or curso.estado_asistencia == 'Optimo' %}
-                    {% include 'academico/components/rueda-grafico.html' with width='w-14' height='h-14' texto='text-sm' porcentaje=curso.asistencia|default:0 mostrar_texto=True color='text-verde' %}
-                {% elif curso.estado_asistencia == 'Adecuado' %}
-                    {% include 'academico/components/rueda-grafico.html' with width='w-14' height='h-14' texto='text-sm' porcentaje=curso.asistencia|default:0 mostrar_texto=True color='text-azul' %}
-                {% elif curso.estado_asistencia == 'Crítico' or curso.estado_asistencia == 'Critico' %}
-                    {% include 'academico/components/rueda-grafico.html' with width='w-14' height='h-14' texto='text-sm' porcentaje=curso.asistencia|default:0 mostrar_texto=True color='text-rojo' %}
-                {% elif curso.estado_asistencia == 'Sin datos' or curso.estado_asistencia == 'Sin configurar' %}
-                    {% include 'academico/components/rueda-grafico.html' with width='w-14' height='h-14' texto='text-sm' porcentaje=curso.asistencia|default:0 mostrar_texto=True color='text-gris-texto' %}
-                {% else %}
-                    {% include 'academico/components/rueda-grafico.html' with width='w-14' height='h-14' texto='text-sm' porcentaje=curso.asistencia|default:0 mostrar_texto=True color='text-amarillo' %}
-                {% endif %}
+                {% include 'academico/components/rueda-grafico.html' with width='w-14' height='h-14' texto='text-sm' porcentaje=curso.asistencia|default:0 mostrar_texto=True color=estilo.rueda %}
 
                 <!-- Badge de Estado -->
-                <span class="mt-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold 
-                    {% if curso.estado_asistencia == 'Óptimo' or curso.estado_asistencia == 'Optimo' %}bg-verde-fondo text-verde-oscuro
-                    {% elif curso.estado_asistencia == 'Sin datos' %}bg-gris-ultraclaro text-gris-texto
-                    {% elif curso.estado_asistencia == 'Sin configurar' %}bg-gris-ultraclaro text-gris-texto
-                    {% elif curso.estado_asistencia == 'Adecuado' %}bg-azul-fondo text-azul-oscuro
-                    {% elif curso.estado_asistencia == 'Atención' or curso.estado_asistencia == 'Alerta' %}bg-amarillo-fondo text-amarillo-oscuro
-                    {% elif curso.estado_asistencia == 'Crítico' or curso.estado_asistencia == 'Critico' %}bg-rojo-fondo text-rojo-oscuro
-                    {% else %}bg-amarillo-fondo text-amarillo-oscuro{% endif %}">
+                <span class="mt-1 max-w-32 px-2.5 py-0.5 rounded-full text-center text-[10px] leading-tight font-bold {{ estilo.insignia }}">
                     {{ curso.estado_asistencia }}
                 </span>
             </div>

@@ -1,3 +1,4 @@
+{% load estilos_nivel %}
 <div class="border border-solid border-gris-claro rounded-xl bg-blanco-tarjeta text-center">
     <!-- Buscador y Ordenamiento -->
     <form id="filtro-form" method="get"
@@ -60,9 +61,11 @@
             <p class="mb-2 text-xs font-semibold text-gris-texto">Filtrar por asistencia</p>
             {% for nivel, cuenta in alertas.items %}
             {% if cuenta > 0 %}
+            {% estilo_nivel nivel as estilo %}
             <button type="button" data-estado="{{ nivel }}" onclick="aplicarFiltroEstado(this.dataset.estado)"
-                class="block w-full px-3 py-2 text-left text-sm rounded-lg hover:bg-gris-ultraclaro {% if estado_filtro == nivel %}bg-azul-fondo text-azul-oscuro font-semibold{% endif %}">
-                {{ nivel }}
+                class="flex w-full items-center gap-2 px-3 py-2 text-left text-sm rounded-lg hover:bg-gris-ultraclaro {% if estado_filtro == nivel %}bg-azul-fondo text-azul-oscuro font-semibold{% endif %}">
+                <span class="h-2.5 w-2.5 shrink-0 rounded-full {{ estilo.punto }}" aria-hidden="true"></span>
+                <span class="min-w-0 break-words">{{ nivel }}</span>
             </button>
             {% endif %}
             {% endfor %}
