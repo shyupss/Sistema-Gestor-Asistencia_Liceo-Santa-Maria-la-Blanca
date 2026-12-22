@@ -8,7 +8,7 @@ from academico.models import Curso, PeriodoAcademico
 from asistencia.constantes import ESTADO_ACEPTADA, ESTADO_RECHAZADA
 from alertas.models import Alerta, ConfigGeneral, Funcionario
 from asistencia.models import Justificaciones, Paso_Lista
-from monitoreo.services.niveles import nivel_alerta, umbral_critico
+from monitoreo.services.resumen_niveles import resumen_alertas_por_nivel
 from monitoreo.queries.filtro_queries import (
     contar_asistencias,
     filtrar_asistencias,
@@ -359,31 +359,15 @@ def calcular_evolucion_asistencia(periodo, fecha, filtros_evo):
 
 def calcular_alertas_por_nivel(periodo, fecha, filtros_apn):
     if not periodo:
-        return {
-            "atencion": 0, "critico": 0, "total": 0,
-            "pct_atencion": 0, "pct_critico": 0,
-        }
+        return resumen_alertas_por_nivel([])
 
-    estados = list(obtener_estados_alumnos_filtrados(
+    estados = obtener_estados_alumnos_filtrados(
         periodo.pk,
         fecha,
         curso_id=filtros_apn.get("curso"),
         nivel=filtros_apn.get("nivel"),
-    ))
-
-    estados_alerta = [e for e in estados if e.estado and e.estado.es_no_ideal]
-    umbral = umbral_critico()
-    atencion = sum(nivel_alerta(e.estado, umbral) == "atencion" for e in estados_alerta)
-    critico = sum(nivel_alerta(e.estado, umbral) == "critico" for e in estados_alerta)
-    total = atencion + critico
-
-    return {
-        "atencion": atencion,
-        "critico": critico,
-        "total": total,
-        "pct_atencion": round(atencion * 100 / total) if total else 0,
-        "pct_critico": round(critico * 100 / total) if total else 0,
-    }
+    )
+    return resumen_alertas_por_nivel(estados)
 
 
 def calcular_tendencia_alertas(periodo, fecha, filtros_ten):
@@ -500,6 +484,7 @@ def calcular_actividad_reciente(periodo, fecha, filtros_act):
                 "tipo": "alerta.emitida",
                 "tipo_categoria": "alerta",
                 "nivel": alerta.estado.nombre.lower() if alerta.estado else "alerta",
+                "nivel_nombre": alerta.estado.nombre if alerta.estado else "",
                 "alumno": alerta.alumno.nombre,
                 "curso": f"{curso.nivel_romano}° Medio {curso.grupo}" if curso else "Sin curso",
                 "motivo": "bajo porcentaje de asistencia",

@@ -1,10 +1,11 @@
+{% load estilos_nivel %}
 {% include 'monitoreo/components/section-title.html' with icon='alert-triangle' title='Alertas' %}
 
 {% with apn=filtros_monitoreo.activos.apn ten=filtros_monitoreo.activos.ten %}
 <div class="lg:mt-2 flex flex-col gap-4 lg:grid lg:grid-cols-12 lg:auto-rows-[180px] lg:grid-flow-dense lg:gap-4">
  
-    <!-- Alertas por nivel -->
-    <div class="bg-blanco-tarjeta p-4 shadow-sm lg:col-span-4 lg:row-span-2
+    <!-- Alertas por nivel: solo los niveles que emiten alerta -->
+    <div class="flex flex-col bg-blanco-tarjeta p-4 shadow-sm lg:col-span-4 lg:row-span-2
         {% include 'monitoreo/components/borde-filtro.html' with curso=apn.curso nivel=apn.nivel %}"
     >
         <p class="text-base font-semibold text-azul">
@@ -12,28 +13,59 @@
             <span x-text="$store.filtros.tituloFiltrado('apn')"></span>
         </p>
 
-        <div class="mt-3 grid grid-cols-2 lg:grid-cols-1 gap-3">
-            <div class="rounded-lg bg-amarillo-fondo p-3 text-center">
-                <p class="text-2xl font-semibold text-amarillo-oscuro">{{ alertas_por_nivel.atencion }}</p>
-                <p class="text-xs text-amarillo-oscuro">Atención</p>
+        {% with niveles=alertas_por_nivel.niveles total=alertas_por_nivel.total %}
+        {% if not niveles %}
+            <div class="flex flex-1 flex-col items-center justify-center gap-1 py-6 text-center">
+                <i data-lucide="bell-off" class="h-5 w-5 text-gris-texto"></i>
+                <p class="text-sm text-gris-texto">Ningún nivel emite alerta</p>
             </div>
-            <div class="rounded-lg bg-rojo-fondo p-3 text-center">
-                <p class="text-2xl font-semibold text-rojo-oscuro">{{ alertas_por_nivel.critico }}</p>
-                <p class="text-xs text-rojo-oscuro">Crítico</p>
+        {% elif niveles|length <= 2 %}
+            <!-- 1 o 2 niveles: recuadros grandes y dona con leyenda -->
+            <div class="mt-3 grid grid-cols-2 lg:grid-cols-1 gap-3">
+                {% for nivel in niveles %}
+                    {% estilo_nivel nivel.nombre as estilo %}
+                    <div class="rounded-lg p-3 text-center {{ estilo.insignia }}{% if not nivel.cantidad %} opacity-60{% endif %}">
+                        <p class="text-2xl font-semibold">{{ nivel.cantidad }}</p>
+                        <p class="truncate text-xs">{{ nivel.nombre }}</p>
+                    </div>
+                {% endfor %}
             </div>
-        </div>
-        <p class="mt-2 text-center text-xs text-gris-texto">{{ alertas_por_nivel.total }} alertas en total</p>
-        
-        <!-- Piechart proporción de alertas críticas vs atención -->
-        <div class="mt-4 mb-2 lg:mt-8 lg:mb-0 flex items-center justify-center gap-4">
-            <div class="relative h-20 w-20 shrink-0">
-                <canvas id="grafico-alertas-nivel"></canvas>
+            <p class="mt-2 text-center text-xs text-gris-texto">{{ total }} alerta{{ total|pluralize }} en total</p>
+
+            <div class="mt-4 mb-2 lg:mt-8 lg:mb-0 flex items-center justify-center gap-4">
+                <div class="relative h-20 w-20 shrink-0">
+                    <canvas id="grafico-alertas-nivel"></canvas>
+                </div>
+                <ul class="space-y-1 text-xs text-negro-texto">
+                    {% for nivel in niveles reversed %}
+                        {% estilo_nivel nivel.nombre as estilo %}
+                        <li class="flex items-center gap-1.5"><span class="h-2.5 w-2.5 shrink-0 rounded-full {{ estilo.punto }}"></span>{{ nivel.nombre }} · {{ nivel.porcentaje }}%</li>
+                    {% endfor %}
+                </ul>
             </div>
-            <ul class="space-y-1 text-xs text-negro-texto">
-                <li class="flex items-center gap-1.5"><span class="h-2.5 w-2.5 shrink-0 rounded-full bg-rojo"></span>Crítico · {{ alertas_por_nivel.pct_critico }}%</li>
-                <li class="flex items-center gap-1.5"><span class="h-2.5 w-2.5 shrink-0 rounded-full bg-amarillo"></span>Atención · {{ alertas_por_nivel.pct_atencion }}%</li>
+        {% else %}
+            <!-- 3 o más: una fila de color por nivel, que hace de leyenda de la dona -->
+            <ul class="mt-3 flex flex-col {% if niveles|length > 4 %}gap-1{% else %}gap-2{% endif %}">
+                {% for nivel in niveles %}
+                    {% estilo_nivel nivel.nombre as estilo %}
+                    <li class="flex items-center justify-between gap-2 rounded-lg px-3 {% if niveles|length > 4 %}py-1 text-xs{% else %}py-2 text-sm{% endif %} {{ estilo.insignia }}{% if not nivel.cantidad %} opacity-60{% endif %}">
+                        <span class="min-w-0 truncate">{{ nivel.nombre }}</span>
+                        <span class="shrink-0"><span class="font-semibold">{{ nivel.cantidad }}</span> · {{ nivel.porcentaje }}%</span>
+                    </li>
+                {% endfor %}
             </ul>
-        </div>
+
+            <div class="mt-3 flex items-center justify-center gap-4">
+                <div class="relative h-[72px] w-[72px] shrink-0">
+                    <canvas id="grafico-alertas-nivel"></canvas>
+                </div>
+                <p class="text-xs text-gris-texto">
+                    <span class="block text-2xl font-semibold text-azul-oscuro">{{ total }}</span>
+                    alerta{{ total|pluralize }} en total
+                </p>
+            </div>
+        {% endif %}
+        {% endwith %}
     </div>
     {{ alertas_por_nivel|json_script:"datos-alertas-nivel" }}
  
@@ -71,25 +103,27 @@
                 </span>
             </a>
         </div>
-        <ul class="mt-3 flex min-h-[8rem] flex-col space-y-2 border rounded-lg border-gris-ultraclaro p-1.5 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pr-1">
+        <ul class="mt-3 flex min-h-[8rem] flex-col space-y-1.5 border rounded-lg border-gris-ultraclaro p-1.5 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pr-1">
             {% for item in ranking_alertas %}
+                {% estilo_nivel item.nivel as estilo %}
                 <li>
                     <a href="{{ item.url }}"
-                        class="flex items-center gap-3 rounded-lg border-y border-r border-gris-claro border-l-4 px-3 py-2 transition-colors hover:bg-blanco-fondo
-                        {% if item.critico > 0 %}border-l-rojo{% else %}border-l-amarillo{% endif %}"
+                        class="flex items-center gap-3 rounded-lg border-y border-r border-gris-claro border-l-4 px-3 py-1.5 transition-colors hover:bg-blanco-fondo {{ estilo.borde_izq }}"
                     >
                         <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-gris-ultraclaro text-xs font-semibold text-gris-texto">{{ item.posicion }}</span>
-                        <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-azul-claro">
+                        <span class="hidden h-8 w-8 shrink-0 items-center justify-center rounded-full bg-azul-claro sm:flex">
                             <i data-lucide="user" class="h-4 w-4 text-azul"></i>
                         </span>
                         <span class="min-w-0 flex-1">
                             <p class="truncate text-sm font-medium text-negro-texto">{{ item.alumno }}</p>
-                            <p class="text-xs text-gris-texto">{{ item.curso }}</p>
+                            <span class="flex flex-wrap items-center gap-x-2 text-xs">
+                                <span class="text-gris-texto">{{ item.curso }}</span>
+                                <span class="whitespace-nowrap rounded-full px-2 font-medium leading-4 {{ estilo.insignia }}">{{ item.nivel }}</span>
+                            </span>
                         </span>
-                        <span class="flex shrink-0 items-center gap-1">
-                            {% if item.atencion %}<span class="rounded-full bg-amarillo-fondo px-1.5 py-0.5 text-xs font-medium text-amarillo-oscuro">{{ item.atencion }}</span>{% endif %}
-                            {% if item.critico %}<span class="rounded-full bg-rojo-fondo px-1.5 py-0.5 text-xs font-medium text-rojo-oscuro">{{ item.critico }}</span>{% endif %}
-                        </span>
+                        <span class="flex h-6 min-w-[1.5rem] shrink-0 items-center justify-center rounded-full px-1.5 text-xs font-semibold {{ estilo.insignia }}"
+                            title="{{ item.alertas }} alerta{{ item.alertas|pluralize }} en el período"
+                        >{{ item.alertas }}<span class="sr-only"> alerta{{ item.alertas|pluralize }}</span></span>
                     </a>
                 </li>
             {% empty %}
@@ -106,10 +140,13 @@
         <p class="text-base font-semibold text-azul shrink-0">Alertas recientes</p>
         <ul class="mt-3 flex min-h-[8rem] flex-col space-y-1.5 border rounded-lg border-gris-ultraclaro p-1.5 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pr-1">
             {% for alerta in alertas_recientes %}
-                <li class="flex items-center gap-2 text-sm">
-                    <span class="h-1.5 w-1.5 shrink-0 rounded-full {% if alerta.nivel == 'critico' %}bg-rojo{% else %}bg-amarillo{% endif %}"></span>
-                    <span class="font-medium text-negro-texto">{{ alerta.alumno }}</span>
-                    <span class="text-gris-texto">· {{ alerta.curso }} · {{ alerta.hace }}</span>
+                {% estilo_nivel alerta.nivel as estilo %}
+                <li class="flex flex-col items-start gap-0.5 text-sm sm:flex-row sm:items-center sm:gap-2">
+                    <span class="min-w-0 sm:flex-1">
+                        <span class="font-medium text-negro-texto">{{ alerta.alumno }}</span>
+                        <span class="text-gris-texto">· {{ alerta.curso }} · {{ alerta.hace }}</span>
+                    </span>
+                    <span class="shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium {{ estilo.insignia }}">{{ alerta.nivel }}</span>
                 </li>
             {% empty %}
                 <li class="flex flex-1 flex-col items-center justify-center gap-1 py-6 text-center">
@@ -126,7 +163,10 @@
 <script>
     document.addEventListener('DOMContentLoaded', () => {
         const datosNivel = JSON.parse(document.getElementById('datos-alertas-nivel').textContent);
-        crearDonutSegmentos('grafico-alertas-nivel', [datosNivel.critico, datosNivel.atencion], [PALETA.rojo, PALETA.amarillo]);
+        const niveles = [...datosNivel.niveles].reverse(); // El de menor umbral primero
+        crearDonutSegmentos('grafico-alertas-nivel',
+            niveles.map((n) => n.cantidad),
+            niveles.map((n) => PALETA[n.color] || PALETA.grisTexto));
  
         const datosCurso = JSON.parse(document.getElementById('datos-alertas-curso').textContent);
         crearBarras('grafico-alertas-curso', datosCurso.labels, datosCurso.valores, {

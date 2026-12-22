@@ -14,6 +14,8 @@
     .grafico-scroll::-webkit-scrollbar-thumb:hover { background: var(--azul-suave); }
 </style>
  
+<!-- Antes de monitoreo-config.js, que lo lee al cargar -->
+{{ niveles_asistencia|json_script:"datos-niveles-asistencia" }}
 <script src="{% static 'monitoreo/js/monitoreo-config.js' %}"></script>
 <script src="{% static 'monitoreo/js/monitoreo-filtros.js' %}"></script>
 

@@ -1,5 +1,6 @@
 from django.shortcuts import render
 from django.utils import timezone
+from alertas.models import Estado
 from monitoreo.queries.filtro_queries import obtener_periodo_activo
 from monitoreo.services.filtro_service import (
     calcular_actividad_reciente,
@@ -63,5 +64,10 @@ def pagina_monitoreo(request):
         "alertas_por_nivel": alertas_por_nivel,
         "tendencia_alertas": tendencia_alertas,
         "filtros_monitoreo": opciones_filtros,
+        # Niveles configurados: colorean tarjetas, gráficos y leyenda (monitoreo-config.js)
+        "niveles_asistencia": [
+            {"nombre": nivel.nombre, "desde": float(nivel.umbral_minimo), "color": nivel.color}
+            for nivel in Estado.objects.order_by("-umbral_minimo")
+        ],
     }
     return render(request, "monitoreo/base.html", contexto)
