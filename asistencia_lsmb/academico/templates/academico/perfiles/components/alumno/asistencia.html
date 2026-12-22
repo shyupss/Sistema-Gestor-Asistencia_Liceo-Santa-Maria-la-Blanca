@@ -1,3 +1,4 @@
+{% load estilos_nivel %}
 {% include 'academico/perfiles/components/compartidos/evolucion_asistencia.html' %}
 <div class="mb-4 flex flex-wrap items-end justify-between gap-2">
     <div>
@@ -113,7 +114,8 @@
                 <td class="px-3 py-3 text-center text-gris-texto">{{ resumen.dias }}</td>
                 <td class="px-3 py-3 text-center font-medium text-verde-oscuro">{{ resumen.asistidos }}</td>
                 <td class="px-3 py-3 text-center text-amarillo-oscuro">{{ resumen.justificados }}</td>
-                <td class="px-3 py-3 text-center font-semibold text-azul-oscuro">{% if resumen.porcentaje is not None %}{{ resumen.porcentaje }}%{% else %}—{% endif %}</td>
+                {% estilo_porcentaje resumen.porcentaje as nivel %}
+                <td class="px-3 py-3 text-center font-semibold {{ nivel.texto }}" title="{{ nivel.nombre }}">{% if resumen.porcentaje is not None %}{{ resumen.porcentaje }}%{% else %}—{% endif %}</td>
             </tr>
             {% endfor %}
         </tbody>
@@ -140,7 +142,8 @@
                 <td class="px-3 py-3 text-center text-gris-texto">{{ resumen.dias }}</td>
                 <td class="px-3 py-3 text-center font-medium text-verde-oscuro">{{ resumen.asistidos }}</td>
                 <td class="px-3 py-3 text-center text-amarillo-oscuro">{{ resumen.justificados }}</td>
-                <td class="px-3 py-3 text-center font-semibold text-azul-oscuro">{% if resumen.porcentaje is not None %}{{ resumen.porcentaje }}%{% else %}—{% endif %}</td>
+                {% estilo_porcentaje resumen.porcentaje as nivel %}
+                <td class="px-3 py-3 text-center font-semibold {{ nivel.texto }}" title="{{ nivel.nombre }}">{% if resumen.porcentaje is not None %}{{ resumen.porcentaje }}%{% else %}—{% endif %}</td>
             </tr>
             {% endfor %}
         </tbody>

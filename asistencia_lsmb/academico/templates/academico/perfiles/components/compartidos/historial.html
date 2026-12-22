@@ -11,6 +11,14 @@
                 Período {{ cambio.periodo.anio }}
             </span>
         </div>
+        {% if curso %}
+        <!-- Solo en la ficha del curso: de quién es el cambio -->
+        <p class="mt-1 text-gris-texto">
+            Alumno:
+            <a href="{% url 'perfil_alumno' cambio.alumno_id %}?tab=historial&next={{ request.get_full_path|urlencode }}"
+                class="font-medium text-azul hover:underline">{{ cambio.alumno.nombre }}</a>
+        </p>
+        {% endif %}
         {% estilo_nivel cambio.estado_anterior.nombre as anterior %}
         {% estilo_nivel cambio.estado_nuevo.nombre as nuevo %}
         <p class="mt-2 flex flex-wrap items-center gap-2">

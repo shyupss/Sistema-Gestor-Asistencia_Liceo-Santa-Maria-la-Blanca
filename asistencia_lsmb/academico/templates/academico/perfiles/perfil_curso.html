@@ -23,7 +23,7 @@
                 <div class="text-right">
                     {% estilo_nivel estado_asistencia as estilo %}
                     <span class="inline-flex max-w-full rounded-full px-3 py-1 text-xs font-bold {{ estilo.insignia }}">{{ estado_asistencia }}</span>
-                    <p class="text-2xl font-extrabold text-negro-texto">{% if porcentaje_asistencia is not None %}{{ porcentaje_asistencia }}%{% else %}-{% endif %}</p>
+                    <p class="text-2xl font-extrabold {{ estilo.texto }}">{% if porcentaje_asistencia is not None %}{{ porcentaje_asistencia }}%{% else %}-{% endif %}</p>
                     <p class="mt-1 text-xs text-gris-texto">Asistencia</p>
                 </div>
             </div>
@@ -37,7 +37,7 @@
                 </div>
                 <p class="mt-1 text-xs text-gris-texto">Estudiantes</p>
             </div>
-            <div class="p-4 text-center sm:p-5"><p class="text-2xl font-bold text-azul-oscuro sm:text-3xl">{% if porcentaje_asistencia is not None %}{{ porcentaje_asistencia }}%{% else %}-{% endif %}</p><p class="mt-1 text-xs text-gris-texto">Asistencia general</p></div>
+            <div class="p-4 text-center sm:p-5"><p class="text-2xl font-bold {{ estilo.texto }} sm:text-3xl">{% if porcentaje_asistencia is not None %}{{ porcentaje_asistencia }}%{% else %}-{% endif %}</p><p class="mt-1 text-xs text-gris-texto">Asistencia general</p></div>
             <div class="p-4 text-center sm:p-5"><p class="text-2xl font-bold text-verde-oscuro sm:text-3xl">{{ estudiantes_meta }}</p><p class="mt-1 text-xs text-gris-texto">Estudiantes ≥ {{ porcentaje_meta }}%</p></div>
             <div class="p-4 text-center sm:p-5"><p class="text-2xl font-bold text-rojo-oscuro sm:text-3xl">{{ estudiantes_bajo_meta }}</p><p class="mt-1 text-xs text-gris-texto">Bajo la meta</p></div>
         </div>

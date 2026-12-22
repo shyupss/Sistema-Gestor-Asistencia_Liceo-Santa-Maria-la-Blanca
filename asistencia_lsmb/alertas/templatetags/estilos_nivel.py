@@ -6,6 +6,9 @@ Uso en una plantilla:
     {% estilo_nivel alumno.estado_asistencia as estilo %}
     <span class="{{ estilo.insignia }}">...</span>
 
+    {% estilo_porcentaje resumen.porcentaje as nivel %}
+    <span class="{{ nivel.texto }}" title="{{ nivel.nombre }}">...</span>
+
 """
 from django import template
 
@@ -13,6 +16,7 @@ from alertas.models import Estado
 from alertas.services.colores_nivel import FAMILIAS_CON_TONOS
 from alertas.services.configuracion_service import puede_configurar
 from alertas.services.identidad import funcionario_actual
+from alertas.services.niveles import clasificar_asistencia
 
 register = template.Library()
 
@@ -40,14 +44,19 @@ def estilo_de_color(color):
     }
 
 
-def _colores_por_nombre(request):
-    """{nombre: color} de todos los niveles, con una sola consulta por petición."""
-    colores = getattr(request, "_colores_por_nivel", None)
-    if colores is None:
-        colores = dict(Estado.objects.values_list("nombre", "color"))
+def _niveles(request):
+    """Todos los niveles, con una sola consulta por petición."""
+    niveles = getattr(request, "_niveles_asistencia", None)
+    if niveles is None:
+        niveles = list(Estado.objects.order_by("-umbral_minimo"))
         if request is not None:
-            request._colores_por_nivel = colores
-    return colores
+            request._niveles_asistencia = niveles
+    return niveles
+
+
+def _colores_por_nombre(request):
+    """{nombre: color} de todos los niveles."""
+    return {nivel.nombre: nivel.color for nivel in _niveles(request)}
 
 
 @register.simple_tag(takes_context=True)
@@ -55,6 +64,21 @@ def estilo_nivel(context, nombre):
     """Clases del nivel llamado `nombre` (ver las claves en la cabecera del módulo)."""
     colores = _colores_por_nombre(context.get("request"))
     return estilo_de_color(colores.get(nombre))
+
+
+@register.simple_tag(takes_context=True)
+def estilo_porcentaje(context, porcentaje):
+    """Clases y `nombre` del nivel que le corresponde a `porcentaje`.
+
+    Usa la misma regla que la clasificación de alumnos (`clasificar_asistencia`).
+    Sin porcentaje o sin niveles configurados, `nombre` queda vacío.
+    """
+    if porcentaje in (None, ""):
+        return {**ESTILO_GRIS, "nombre": ""}
+    nivel = clasificar_asistencia(porcentaje, _niveles(context.get("request")))
+    if nivel is None:
+        return {**ESTILO_GRIS, "texto": "text-negro-texto", "nombre": ""}
+    return {**estilo_de_color(nivel.color), "nombre": nivel.nombre}
 
 
 @register.simple_tag(takes_context=True)
