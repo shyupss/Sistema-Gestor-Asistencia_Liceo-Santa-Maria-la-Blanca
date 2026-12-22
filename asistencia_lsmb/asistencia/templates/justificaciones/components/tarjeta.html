@@ -1,6 +1,6 @@
 {% comment %}Recibe una tarjeta con justificacion, curso y archivo.{% endcomment %}
 
-<article class="flex flex-col rounded-lg bg-blanco-tarjeta shadow-md border border-gris-claro border-l-[6px]
+<article class="flex flex-col rounded-lg bg-blanco-tarjeta shadow-md border border-gris-iconos border-l-[6px]
     {% if tarjeta.justificacion.estado_solicitud.nombre == 'pendiente' %}border-l-azul-brillante
     {% elif tarjeta.justificacion.estado_solicitud.nombre == 'aceptada' %}border-l-verde
     {% elif tarjeta.justificacion.estado_solicitud.nombre == 'rechazada' %}border-l-rojo
