@@ -1,31 +1,15 @@
-{% load estilos_nivel %}
-{# Llamada: {% include 'academico/components/pastilla.html' with texto=texto color=color %} #}
-
-{% estilo_nivel nivel as estilo %}
-<a href="{% if estado_filtro == nivel %}{% querystring estado=None page=None %}{% else %}{% querystring estado=nivel page=None %}{% endif %}"
-    class="relative p-2.5 rounded-lg flex items-center justify-center gap-3 cursor-pointer group border
-    {{ estilo.caja }}
-    transition-transform duration-200 ease-out hover:scale-105 origin-center active:scale-95
-    {% if estado_filtro == nivel %}ring-2 ring-azul ring-offset-1{% endif %}
-    ">
-    
-    <!-- Chevron superior derecho -->
-    <i data-lucide="funnel"
-       class="absolute top-2 right-2 w-3.5 h-3.5 opacity-70 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all">
-    </i>
-    {% if estado_filtro == nivel %}
-    <span class="absolute left-2 top-2 inline-flex h-4 w-4 items-center justify-center rounded-full bg-azul text-white"
-        aria-label="Filtro activo">
-        <i data-lucide="check" class="h-3 w-3"></i>
-    </span>
-    {% endif %}
-
-    <div class="leading-none text-center">
-        <span class="text-xl md:text-2xl font-bold">
-            {{ cuenta }}
-        </span>
-        <p class="text-xs md:text-sm font-medium mt-1">
-            {{ nivel }}
-        </p>
-    </div>
+{# Recuadro de un nivel en el bloque "por nivel de asistencia". #}
+{# Llamada: {% include 'academico/components/boton-filtro.html' with fila=fila total=total compacto=compacto %} #}
+{# Con 0 se atenúa y no filtra (salvo que sea el filtro activo, para poder quitarlo). #}
+<a {% if fila.nombre == estado_filtro %}href="{% querystring estado=None page=None %}" aria-current="true" title="Quitar filtro"
+    {% elif fila.cantidad %}href="{% querystring estado=fila.nombre page=None %}" title="Filtrar por {{ fila.nombre }}"
+    {% else %}aria-disabled="true"{% endif %}
+    class="group relative flex min-w-0 flex-col items-center justify-center rounded-lg border-2 text-center {{ fila.estilo.insignia }}
+    {% if compacto %}px-0.5 py-1{% else %}px-1 py-3{% endif %}
+    {% if fila.nombre == estado_filtro %}{{ fila.estilo.borde }}{% else %}border-transparent{% endif %}
+    {% if fila.nombre == estado_filtro or fila.cantidad %}transition-transform duration-200 ease-out hover:scale-105 active:scale-95{% else %}opacity-50{% endif %}"
+>
+    <i data-lucide="funnel" class="absolute right-1 top-1 h-3 w-3 opacity-70"></i>
+    <span class="font-bold leading-tight {% if compacto %}text-lg{% else %}text-2xl{% endif %}">{% if total %}{{ fila.cantidad }}{% else %}&mdash;{% endif %}</span>
+    <span class="max-w-full break-words font-medium leading-tight {% if compacto %}text-xs{% else %}mt-1 text-sm{% endif %}">{{ fila.nombre }}</span>
 </a>

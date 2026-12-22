@@ -1,3 +1,4 @@
+{% load estilos_nivel %}
 <!-- Tarjeta Dashboard -->
 <div class="bg-blanco-tarjeta rounded-xl border border-gris-claro shadow-sm p-4 lg:p-6 mb-6">
 
@@ -40,28 +41,48 @@
                 </div>
 
                 <!-- Estudiantes/cursos por nivel de asistencia -->
-                <div class="w-full xl:w-1/2 xl:px-6 xl:border-r xl:border-gris-claro">
-                    <div class="mb-3 flex flex-wrap items-center gap-2">
-                        <p class="text-lg font-semibold text-gris-texto">{{ page_title }} por nivel de asistencia</p>
-                        {% if estado_filtro %}
-                        <span class="inline-flex items-center gap-1 rounded-full bg-azul-fondo px-2.5 py-1 text-xs font-semibold text-azul-oscuro"
-                            aria-label="Filtro activo: {{ estado_filtro }}">
-                            <i data-lucide="funnel" class="h-3.5 w-3.5"></i>
-                            {{ estado_filtro }}
-                        </span>
+                <div class="w-full xl:w-1/2 xl:shrink-0 xl:px-3 2xl:px-6 xl:border-r xl:border-gris-claro">
+                    {% bloque_por_nivel alertas as por_nivel %}
+                    <div class="mb-3 flex items-start justify-between gap-2">
+                        <!-- Con pastillas al lado, en xl angosto el título se acorta para caber en una línea -->
+                        <p class="min-w-0 text-lg font-semibold text-gris-texto xl:text-base 2xl:text-lg">{{ page_title }} por nivel<span {% if por_nivel.sin_nivel %}class="xl:hidden min-[1440px]:inline"{% endif %}> de asistencia</span></p>
+                        <!-- "Sin datos" solo aparece si hay registros así -->
+                        <div class="flex shrink-0 flex-col items-end gap-1">
+                            {% for fila in por_nivel.sin_nivel %}
+                            <a {% if fila.nombre == estado_filtro %}href="{% querystring estado=None page=None %}" aria-current="true" title="Quitar filtro"
+                                {% else %}href="{% querystring estado=fila.nombre page=None %}" title="Filtrar por {{ fila.nombre }}"{% endif %}
+                                class="whitespace-nowrap rounded-full border-2 bg-gris-claro px-2 py-0.5 text-xs font-semibold text-gris-texto
+                                transition-transform duration-200 ease-out hover:scale-105 active:scale-95
+                                {% if fila.nombre == estado_filtro %}border-gris-texto{% else %}border-transparent{% endif %}">
+                                {{ fila.nombre }} · {{ fila.cantidad }}
+                            </a>
+                            {% endfor %}
+                        </div>
+                    </div>
+
+                    {% if por_nivel.niveles %}
+                    <div class="grid gap-1.5 grid-cols-{{ por_nivel.columnas_movil }} sm:grid-cols-{{ por_nivel.columnas }}">
+                        {% for fila in por_nivel.niveles %}
+                            {% include 'academico/components/boton-filtro.html' with fila=fila total=por_nivel.total compacto=por_nivel.compacto %}
+                        {% endfor %}
+                    </div>
+                    {% else %}
+                    <!-- Sin umbrales configurados -->
+                    <div class="flex flex-col items-center gap-1 rounded-lg border border-dashed border-gris-iconos px-4 py-4 text-center">
+                        <i data-lucide="sliders-horizontal" class="h-5 w-5 text-gris-texto"></i>
+                        <p class="text-sm font-medium text-negro-texto">Aún no hay umbrales configurados</p>
+                        {% if por_nivel.puede_configurar %}
+                        <a href="{% url 'alertas_configuracion' %}"
+                            class="inline-flex items-center gap-1 text-sm font-semibold text-azul hover:text-azul-oscuro">
+                            Configurar umbrales
+                            <i data-lucide="arrow-right" class="h-4 w-4"></i>
+                        </a>
                         {% endif %}
                     </div>
-                    <div class="grid grid-cols-4 gap-2 p-2 xl:p-1">
-                        {% for nivel, cuenta in alertas.items %}
-                            {% if cuenta > 0 %}
-                                {% include 'academico/components/boton-filtro.html' with cuenta=cuenta nivel=nivel %}                 
-                            {% endif %}
-                        {% endfor %}
-                        
-                    </div>
+                    {% endif %}
                 </div>
 
-                <div class="hidden lg:flex items-center justify-between w-full xl:w-7/12 mt-5 pt-5 border-t border-gris-ultraclaro xl:mt-0 xl:pt-0 xl:border-none">
+                <div class="hidden lg:flex items-center justify-between w-full xl:w-7/12 xl:min-w-0 mt-5 pt-5 border-t border-gris-ultraclaro xl:mt-0 xl:pt-0 xl:border-none">
                     <!-- Gráfico secundario (Solo visible en Escritorio) -->
                     {% if page_title == "Cursos" %}
                         {% include 'academico/components/grafico-meta.html' %}
@@ -70,11 +91,12 @@
                     {% endif %}
 
                     <!-- Recuadro "Ver reporte completo" -->
-                    <div class="hidden lg:flex items-center border-l border-gris-claro pl-6">
+                    <div class="hidden lg:flex items-center border-l border-gris-claro pl-3 2xl:pl-6">
                         <a href="{% url 'monitoreo' %}"
                             class="group flex-shrink-0 inline-flex items-center gap-1.5 whitespace-nowrap text-base font-semibold text-azul-oscuro
+                            xl:text-sm 2xl:text-base
                             transition-all duration-200 ease-out hover:scale-105 origin-center active:scale-95">
-                            <span>Ver reporte completo</span>
+                            <span>Ver reporte <br class="hidden xl:inline 2xl:hidden">completo</span>
                             <i data-lucide="arrow-right" class="w-4 h-4"></i>
                         </a>
                     </div>
