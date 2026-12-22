@@ -83,8 +83,8 @@ document.addEventListener('alpine:init', () => {
     // "Restablecer": Óptimo verde y Adecuado azul (igual que la semilla del backend y el dashboard)
     const NIVELES_DEFECTO = [
         { nombre: 'Crítico', desde: 0, color: 'rojo', emite_alerta: true },
-        { nombre: 'Atención', desde: 75, color: 'amarillo', emite_alerta: true },
-        { nombre: 'Adecuado', desde: 85, color: 'azul', emite_alerta: false },
+        { nombre: 'Atención', desde: 85, color: 'amarillo', emite_alerta: true },
+        { nombre: 'Adecuado', desde: 90, color: 'azul', emite_alerta: false },
         { nombre: 'Óptimo', desde: 95, color: 'verde', emite_alerta: false },
     ];
 
