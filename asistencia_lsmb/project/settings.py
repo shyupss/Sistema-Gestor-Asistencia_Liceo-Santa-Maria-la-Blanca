@@ -10,6 +10,7 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/5.2/ref/settings/
 """
 from celery.schedules import crontab
+from django.core.exceptions import ImproperlyConfigured
 from dotenv import load_dotenv
 from pathlib import Path
 import os
@@ -225,6 +226,11 @@ EMAIL_PORT = int(os.getenv("EMAIL_PORT", "").strip() or 587)
 EMAIL_HOST_USER = os.getenv("EMAIL_HOST_USER", "").strip()
 EMAIL_HOST_PASSWORD = os.getenv("EMAIL_HOST_PASSWORD", "")
 EMAIL_USE_TLS = (os.getenv("EMAIL_USE_TLS", "").strip().lower() or "true") in {"1", "true", "yes"}
+# Segundos que el SMTP espera una respuesta antes de rendirse (conexión y cada operación). Sin este límite, un
+# servidor de correo lento deja colgado al worker de Celery. Vacío: 20.
+EMAIL_TIMEOUT = int(os.getenv("EMAIL_TIMEOUT", "").strip() or 20)
+if EMAIL_TIMEOUT <= 0:
+    raise ImproperlyConfigured("EMAIL_TIMEOUT debe ser un número de segundos mayor que 0.")
 DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL", "").strip() or "asistencia@lsmb.cl"
 # Backend explícito si viene en el entorno; si no, SMTP con EMAIL_HOST y consola sin él.
 EMAIL_BACKEND = os.getenv("EMAIL_BACKEND", "").strip() or (
