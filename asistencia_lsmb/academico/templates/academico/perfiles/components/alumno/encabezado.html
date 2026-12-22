@@ -27,7 +27,7 @@
             <span class="inline-block max-w-full break-words rounded-xl px-2 py-1 text-center text-xs font-bold leading-tight sm:px-3 {{ estilo.insignia }}">
                 {{ estado_actual.estado.nombre|default:'Sin estado' }}
             </span>
-            <p class="mt-2 text-2xl font-extrabold text-negro-texto">
+            <p class="mt-2 text-2xl font-extrabold {% if estado_actual %}{{ estilo.texto }}{% else %}text-negro-texto{% endif %}">
                 {% if porcentaje_asistencia is not None %}{{ porcentaje_asistencia }}%{% else %}-{% endif %}
             </p>
             <p class="mt-1 text-xs text-gris-texto">Asistencia</p>

@@ -1,12 +1,13 @@
 import unicodedata
 from datetime import date
 
+from django.db.models import Count
 from django.utils import timezone
 from django.urls import reverse
 
 from alertas.models import ConfigGeneral
 from asistencia.constantes import ESTADO_ACEPTADA, ESTADO_RECHAZADA
-from monitoreo.services.niveles import nivel_alerta, umbral_critico
+from monitoreo.services.resumen_niveles import resumen_alertas_por_nivel
 from monitoreo.queries.monitoreo_queries import (
     contar_asistencias,
     contar_matriculas_activas,
@@ -216,10 +217,14 @@ def _datos_asistencia(periodo, cursos, fecha):
 def _datos_alertas(periodo, cursos, fecha):
     estados = list(obtener_estados_alumnos(periodo.pk))
     estados_alerta = [estado for estado in estados if estado.estado.es_no_ideal]
-    umbral = umbral_critico()
-    atencion = sum(nivel_alerta(estado.estado, umbral) == "atencion" for estado in estados_alerta)
-    critico = sum(nivel_alerta(estado.estado, umbral) == "critico" for estado in estados_alerta)
-    total = atencion + critico
+
+    # Alertas que ha tenido cada alumno en el período, vigentes y cerradas
+    cantidad_alertas = dict(
+        obtener_alertas(periodo.pk, fecha)
+        .order_by()  # sin el orden por fecha, que partiría el agrupado por alumno
+        .values_list("alumno_id")
+        .annotate(total=Count("id"))
+    )
 
     ranking = []
     matriculas = {}
@@ -231,18 +236,22 @@ def _datos_alertas(periodo, cursos, fecha):
         })
     for estado in sorted(
         estados_alerta,
-        key=lambda item: (nivel_alerta(item.estado, umbral) != "critico", item.porcentaje_asistencia),
+        # Primero quien más alertas tiene; a igual cantidad, el nivel de menor umbral y la menor asistencia
+        key=lambda item: (
+            -cantidad_alertas.get(item.alumno_id, 0),
+            item.estado.umbral_minimo,
+            item.porcentaje_asistencia,
+        ),
     )[:5]:
         curso = matriculas.get(estado.alumno_id)
         if not curso:
             continue
-        nivel = nivel_alerta(estado.estado, umbral)
         ranking.append({
             "posicion": len(ranking) + 1,
             "alumno": estado.alumno.nombre,
             "curso": f"{curso.nivel_romano}° Medio {curso.grupo}",
-            "atencion": int(nivel == "atencion"),
-            "critico": int(nivel == "critico"),
+            "nivel": estado.estado.nombre,
+            "alertas": cantidad_alertas.get(estado.alumno_id, 0),
             "url": reverse("perfil_alumno", args=[estado.alumno_id]),
         })
 
@@ -285,17 +294,11 @@ def _datos_alertas(periodo, cursos, fecha):
                 "alumno": alerta.alumno.nombre,
                 "curso": f"{curso.nivel_romano}° Medio {curso.grupo}",
                 "hace": alerta.fecha_creacion.strftime("%d/%m/%Y"),
-                "nivel": nivel_alerta(alerta.estado, umbral),
+                "nivel": alerta.estado.nombre,
             })
 
     return {
-        "alertas_por_nivel": {
-            "atencion": atencion,
-            "critico": critico,
-            "total": total,
-            "pct_atencion": round(atencion * 100 / total) if total else 0,
-            "pct_critico": round(critico * 100 / total) if total else 0,
-        },
+        "alertas_por_nivel": resumen_alertas_por_nivel(estados),
         "alertas_por_curso": {
             "labels": [item["curso"] for item in alertas_por_curso],
             "valores": [item["valor"] for item in alertas_por_curso],
@@ -319,7 +322,7 @@ def preparar_dashboard(fecha):
             "asistencia_por_curso": [],
             "cursos_disponibles": ["Asistencia General"],
             "cursos_pendientes": [],
-            "alertas_por_nivel": {"atencion": 0, "critico": 0, "total": 0, "pct_atencion": 0, "pct_critico": 0},
+            "alertas_por_nivel": resumen_alertas_por_nivel([]),
             "alertas_por_curso": {"labels": [], "valores": []},
             "tendencia_alertas": {"labels": [], "valores": []},
             "ranking_alertas": [],

@@ -7,6 +7,10 @@ const PALETA = {
     verde: '#2F9E58',
     amarillo: '#E3A72E',
     rojo: '#D9453D',
+    violeta: '#7C3AED',
+    naranja: '#C45116',
+    turquesa: '#0F8B83',
+    rosa: '#D9468B',
 };
 
 
