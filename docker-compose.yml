@@ -26,6 +26,7 @@ services:
     volumes: 
       - ./asistencia_lsmb:/app
       - /app/.venv # utiliza el venv que creó (ya no se copia desde los archivos)
+      - report_media:/app/media # evita escribir archivos de usuario sobre el bind mount de Windows
     env_file:
       - .env
     depends_on:
@@ -49,6 +50,7 @@ services:
     volumes:
       - ./asistencia_lsmb:/app
       - /app/.venv
+      - report_media:/app/media
     env_file:
       - .env
     depends_on:
@@ -68,6 +70,7 @@ services:
     volumes:
       - ./asistencia_lsmb:/app
       - /app/.venv
+      - report_media:/app/media
     env_file:
       - .env
     depends_on:
@@ -82,6 +85,7 @@ services:
 
 volumes:
   postgres_data:
+  report_media:
 
 # ================================================================
 # Este archivo es SOLO para desarrollo local.
