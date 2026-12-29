@@ -101,7 +101,7 @@ def pagina_justificaciones_ficha(request):
             format_date(justificacion.fecha_inicio, 'd MMMM yyyy', locale='es_CL'),
             format_date(justificacion.fecha_fin, 'd MMMM yyyy', locale='es_CL'),
         ),
-        'registro': format_datetime(justificacion.fecha_registro, 'd/MM/yyyy, HH:mm', locale='es_CL'),
+        'registro': format_datetime(timezone.localtime(justificacion.fecha_registro), 'd/MM/yyyy, HH:mm', locale='es_CL'),
         'resumen': justificacion.resumen,
         'detalle': justificacion.motivo,
         'documentos': [
