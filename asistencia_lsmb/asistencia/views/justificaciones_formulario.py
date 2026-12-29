@@ -3,16 +3,23 @@ from django.db import transaction
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.http import Http404
+from django.utils import timezone
 from django.utils.dateparse import parse_date
 from django.db.models import Prefetch, Q
 
 from academico.models import Alumno, Matricula
+from alertas.queries.periodo_queries import periodo_actual
+from alertas.services.alcance_sesion import alcance_o_denegar
 from asistencia.constantes import ESTADO_PENDIENTE
 from asistencia.models import Adjunto_Justificacion, Estados_Solicitud, Justificaciones
 
 TIPOS_VALIDOS = { 'justificacion', 'retiro' }
 
 def pagina_justificaciones_formulario(request):
+    alcance = alcance_o_denegar(request)
+    fecha_hoy = timezone.localdate()
+    # Base de la lista y del POST: solo se puede registrar para alumnos que ve la sesión.
+    alumnos_visibles = alcance.filtrar_alumnos(Alumno.objects.all(), periodo_actual(fecha_hoy), fecha_hoy)
     tipo = request.GET.get('tipo')
     busqueda_estudiante = ''
     estudiante_id = ''
@@ -36,7 +43,7 @@ def pagina_justificaciones_formulario(request):
         detalle = request.POST.get('detalle', '').strip()
 
         errores = []
-        estudiantes = Alumno.objects.prefetch_related(
+        estudiantes = alumnos_visibles.prefetch_related(
             Prefetch(
                 'matriculas',
                 queryset=Matricula.objects.select_related('curso').order_by('-fecha_matricula'),
@@ -108,7 +115,7 @@ def pagina_justificaciones_formulario(request):
         for error in errores:
             messages.error(request, error)
 
-    estudiantes_disponibles = Alumno.objects.prefetch_related(
+    estudiantes_disponibles = alumnos_visibles.prefetch_related(
         Prefetch(
             'matriculas',
             queryset=Matricula.objects.select_related('curso').order_by('-fecha_matricula'),

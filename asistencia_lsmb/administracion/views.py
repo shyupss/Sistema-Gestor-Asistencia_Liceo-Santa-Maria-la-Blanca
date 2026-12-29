@@ -267,6 +267,16 @@ def descargar_plantilla_carga(request, tipo):
             ["RUT", "Nombre", "2026-03-02", "2026-03-03"],
             ["12.345.678-9", "Nombre Apellido", "P", "A"],
         ),
+        "personal": (
+            "Personal",
+            ["RUN", "DV", "Nombre", "Paterno", "Materno", "Función", "Correo"],
+            ["12345678", "5", "Nombre", "Apellido", "Apellido", "Docente", "nombre.apellido@lsmb.cl"],
+        ),
+    }
+    # Columnas marcadas como obligatorias en los comentarios de la planilla (asistencia no lleva comentarios).
+    obligatorias = {
+        "matriculas": {"RUT", "Nombre", "Curso", "Fecha matrícula", "RUT apoderado", "Apoderado"},
+        "personal": {"RUN", "DV", "Nombre", "Paterno", "Función", "Correo"},
     }
     try:
         nombre, encabezados, ejemplo = configuraciones[tipo]
@@ -281,18 +291,11 @@ def descargar_plantilla_carga(request, tipo):
     worksheet.append(encabezados)
     worksheet.append(ejemplo)
     worksheet.freeze_panes = "A2"
-    if tipo == "matriculas":
+    if tipo in obligatorias:
         from openpyxl.comments import Comment
 
         for cell in worksheet[1]:
-            if cell.value in {
-                "RUT",
-                "Nombre",
-                "Curso",
-                "Fecha matrícula",
-                "RUT apoderado",
-                "Apoderado",
-            }:
+            if cell.value in obligatorias[tipo]:
                 cell.comment = Comment("Campo obligatorio.", "Sistema")
             else:
                 cell.comment = Comment("Campo opcional.", "Sistema")

@@ -1,10 +1,11 @@
 from django.core.paginator import Paginator
-from django.http import FileResponse, HttpResponseBadRequest
+from django.http import FileResponse, Http404, HttpResponseBadRequest
 from django.shortcuts import render
 from django.utils import timezone
 
-from alertas.services.identidad import funcionario_actual
-from reportes.queries.reportes_query import obtener_periodos
+from alertas.services.alcance_sesion import alcance_o_denegar
+from reportes.queries.reportes_query import obtener_cursos, obtener_periodos
+from reportes.services.alcance_reportes import reportes_visibles
 from reportes.models import ReporteGenerado
 from reportes.services.reportes_service import (
     generar_planilla_excel,
@@ -24,6 +25,7 @@ TIPOS_REPORTE = [
 
 
 def pagina_reportes(request):
+    alcance = alcance_o_denegar(request)
     fecha_hoy = timezone.localdate()
     reporte_seleccionado = request.GET.get("reporte", "planilla")
     if reporte_seleccionado not in {tipo for tipo, *_ in TIPOS_REPORTE}:
@@ -32,6 +34,7 @@ def pagina_reportes(request):
     periodo, semestre, cursos, cursos_seleccionados = resolver_filtros(
         request,
         periodos,
+        alcance,
     )
     vista_previa = preparar_vista_previa(
         periodo,
@@ -46,7 +49,7 @@ def pagina_reportes(request):
         vista_previa,
     )
     paginator = Paginator(
-        ReporteGenerado.objects.select_related("generado_por", "periodo").all(),
+        reportes_visibles(alcance, periodos).select_related("generado_por", "periodo"),
         10,
     )
     pagina_reportes = paginator.get_page(request.GET.get("page"))
@@ -90,6 +93,7 @@ def pagina_reportes(request):
 def generar_reporte(request):
     if request.method != "POST":
         return HttpResponseBadRequest("Método no permitido.")
+    alcance = alcance_o_denegar(request)
 
     tipo = request.POST.get("reporte", "")
     formato = request.POST.get("formato", "Excel")
@@ -100,9 +104,16 @@ def generar_reporte(request):
     periodo, semestre, cursos, cursos_seleccionados = resolver_filtros(
         request,
         periodos,
+        alcance,
     )
     if periodo is None:
         return HttpResponseBadRequest("Debes seleccionar un período académico.")
+
+    # Pedir un curso del período que la sesión no ve responde 404, en vez de generar otra cosa en silencio.
+    cursos_periodo = obtener_cursos(periodo)
+    ajenos = {str(curso.pk) for curso in cursos_periodo} - {str(curso.pk) for curso in cursos}
+    if ajenos.intersection(request.POST.getlist("curso")):
+        raise Http404("Curso no encontrado.")
 
     if not cursos_seleccionados:
         return HttpResponseBadRequest("Debes seleccionar al menos un curso.")
@@ -117,7 +128,7 @@ def generar_reporte(request):
     cursos_incluidos = cursos_seleccionados
     resumen_cursos = describir_alcance_cursos(
         cursos_incluidos,
-        cursos,
+        cursos_periodo,  # el archivo dice «1 de 12» y no «Todos» cuando solo cubre el alcance de un profesor
     )
     if tipo == "planilla":
         archivo = generar_planilla_excel(
@@ -151,13 +162,13 @@ def generar_reporte(request):
             "anio": str(periodo.anio),
             "semestre": semestre,
             "formato": formato,
-            "cursos_total": len(cursos),
+            "cursos_total": len(cursos_periodo),
             "todos_los_cursos": {
                 curso.pk for curso in cursos_incluidos
-            } == {curso.pk for curso in cursos},
+            } == {curso.pk for curso in cursos_periodo},
         },
         estado="completado",
-        generado_por=funcionario_actual(request),
+        generado_por=alcance.funcionario,
     )
     # Guarda el archivo junto al historial para permitir su descarga posterior.
     reporte.archivo.save(archivo.name, archivo, save=True)

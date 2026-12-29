@@ -1,0 +1,109 @@
+# Instalación del sistema en un servidor externo. Pasos: README.md.
+# Se configura solo con el archivo .env (copia de .env.example); aquí no hay que cambiar nada.
+name: asistencia-lsmb
+
+x-app: &app
+  build:
+    context: ./asistencia_lsmb
+    dockerfile: dockerfile
+  image: asistencia-lsmb
+  restart: unless-stopped
+  env_file: ${ARCHIVO_ENV:-.env}
+  volumes:
+    - archivos:/app/media
+
+# Todo lo que depende del dominio se arma a partir de DOMINIO.
+x-entorno: &entorno
+  DEBUG: ""
+  ALLOWED_HOST: ${DOMINIO:?Falta DOMINIO en el archivo .env}
+  CSRF_TRUSTED_ORIGINS: https://${DOMINIO}
+  SITE_BASE_URL: https://${DOMINIO}
+  GOOGLE_OAUTH_REDIRECT_URI: https://${DOMINIO}/oauth/google/callback/
+  POSTGRES_HOST: db
+  POSTGRES_PORT: "5432"
+  APP_PORT: "8000"
+  WEB_CONCURRENCY: "3"
+
+services:
+  db:
+    image: postgres:15-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?Falta POSTGRES_DB en el archivo .env}
+      POSTGRES_USER: ${POSTGRES_USER:?Falta POSTGRES_USER en el archivo .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Falta POSTGRES_PASSWORD en el archivo .env}
+    volumes:
+      - base_de_datos:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+
+  # Página web. Al partir prepara la base de datos (migraciones, niveles, cuenta de administración y cursos del año).
+  web:
+    <<: *app
+    environment:
+      <<: *entorno
+      SECRET_KEY: ${SECRET_KEY:?Falta SECRET_KEY en el archivo .env}
+    # Solo se ve desde este mismo servidor: desde afuera se entra siempre por el proxy con HTTPS.
+    ports:
+      - "127.0.0.1:${PUERTO_LOCAL:-8000}:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 8000), 3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+
+  # Cargas de planillas y envío de correos.
+  worker:
+    <<: *app
+    environment:
+      <<: *entorno
+      RUN_DJANGO_INIT: "0"
+    command: ["uv", "run", "celery", "-A", "project", "worker", "--loglevel=info"]
+    depends_on:
+      web:
+        condition: service_healthy
+
+  # Reloj de las tareas automáticas. Debe haber uno solo, o los correos saldrían repetidos.
+  beat:
+    <<: *app
+    environment:
+      <<: *entorno
+      RUN_DJANGO_INIT: "0"
+    command: ["uv", "run", "celery", "-A", "project", "beat", "--loglevel=info", "--schedule=/tmp/celerybeat-schedule"]
+    depends_on:
+      web:
+        condition: service_healthy
+
+  # HTTPS automático. Parte solo si .env trae COMPOSE_PROFILES=https.
+  caddy:
+    image: caddy:2-alpine
+    profiles: ["https"]
+    restart: unless-stopped
+    environment:
+      DOMINIO: ${DOMINIO}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - certificados:/data
+    depends_on:
+      web:
+        condition: service_healthy
+
+volumes:
+  base_de_datos:
+  archivos:
+  certificados:

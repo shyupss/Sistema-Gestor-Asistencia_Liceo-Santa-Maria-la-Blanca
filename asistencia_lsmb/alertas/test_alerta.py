@@ -78,7 +78,9 @@ class AlertaTests(TestCase):
             nombre="Inspector",
             email="inspector@liceo.cl",
         )
-        Cuenta.objects.create(funcionario=funcionario, rol=Rol.objects.create(nombre="Inspector"))
+        Cuenta.objects.create(
+            funcionario=funcionario, rol=Rol.objects.create(nombre="Inspector", alcance=Rol.ALCANCE_TODOS),
+        )
         autenticar_funcionario(self.client, funcionario)
         respuesta = self.client.get(reverse("perfil_alumno", args=[self.alumno.pk]), {"tab": "alertas"})
         self.assertEqual(respuesta.status_code, 200)

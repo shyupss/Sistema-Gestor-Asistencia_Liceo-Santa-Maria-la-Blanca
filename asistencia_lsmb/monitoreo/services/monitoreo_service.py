@@ -159,12 +159,14 @@ def preparar_actividad_reciente(fecha):
     return sorted(eventos, key=lambda evento: evento["fecha"], reverse=True)[:10]
 
 
-def _datos_asistencia(periodo, cursos, fecha):
+def _datos_asistencia(periodo, cursos, fecha, curso_ids=None):
     meta = ConfigGeneral.obtener().meta_asistencia
     inicio, fin = _rango_periodo(periodo, fecha)
     asistencias = obtener_asistencias_periodo(periodo.pk, fin).filter(
         paso_lista__fecha__gte=inicio,
     )
+    if curso_ids is not None:
+        asistencias = asistencias.filter(paso_lista__curso_id__in=curso_ids)
     total, ausencias = contar_asistencias(asistencias)
     meses = list(range(inicio.month, fin.month + 1)) if inicio <= fin else []
     evolucion = []
@@ -214,13 +216,28 @@ def _datos_asistencia(periodo, cursos, fecha):
     }
 
 
-def _datos_alertas(periodo, cursos, fecha):
-    estados = list(obtener_estados_alumnos(periodo.pk))
+def _datos_alertas(periodo, cursos, fecha, curso_ids=None):
+    estados_qs = obtener_estados_alumnos(periodo.pk)
+    historial = obtener_historial_alertas(periodo.pk, fecha)
+    alertas_qs = obtener_alertas(periodo.pk, fecha)
+    if curso_ids is not None:
+        # `cursos` ya viene limitado al alcance: solo cuentan los alumnos activos en ellos.
+        alumnos_visibles = {
+            matricula.alumno_id
+            for curso in cursos
+            for matricula in curso.matriculas.all()
+            if matricula.fecha_termino is None or matricula.fecha_termino > fecha
+        }
+        estados_qs = estados_qs.filter(alumno_id__in=alumnos_visibles)
+        historial = historial.filter(alumno_id__in=alumnos_visibles)
+        alertas_qs = alertas_qs.filter(alumno_id__in=alumnos_visibles)
+
+    estados = list(estados_qs)
     estados_alerta = [estado for estado in estados if estado.estado.es_no_ideal]
 
     # Alertas que ha tenido cada alumno en el período, vigentes y cerradas
     cantidad_alertas = dict(
-        obtener_alertas(periodo.pk, fecha)
+        alertas_qs
         .order_by()  # sin el orden por fecha, que partiría el agrupado por alumno
         .values_list("alumno_id")
         .annotate(total=Count("id"))
@@ -276,7 +293,6 @@ def _datos_alertas(periodo, cursos, fecha):
             ),
         })
 
-    historial = obtener_historial_alertas(periodo.pk, fecha)
     tendencia = []
     inicio, fin = _rango_periodo(periodo, fecha)
     for mes in range(inicio.month, fin.month + 1) if inicio <= fin else []:
@@ -285,7 +301,7 @@ def _datos_alertas(periodo, cursos, fecha):
             "valor": historial.filter(fecha_cambio__month=mes).count(),
         })
 
-    alertas = obtener_alertas(periodo.pk, fecha)[:10]
+    alertas = alertas_qs[:10]
     alertas_recientes = []
     for alerta in alertas:
         curso = matriculas.get(alerta.alumno_id)
@@ -313,7 +329,8 @@ def _datos_alertas(periodo, cursos, fecha):
     }
 
 
-def preparar_dashboard(fecha):
+def preparar_dashboard(fecha, curso_ids=None):
+    """Datos del dashboard. `curso_ids` limita todo al alcance de la sesión (None = sin restricción)."""
     periodo_id = obtener_periodo_actual(fecha)
     if not periodo_id:
         return {
@@ -331,8 +348,11 @@ def preparar_dashboard(fecha):
         }
 
     periodo = obtener_cursos_periodo(periodo_id).first().periodo
-    cursos = list(obtener_cursos_periodo(periodo_id))
+    cursos_periodo = obtener_cursos_periodo(periodo_id)
+    if curso_ids is not None:
+        cursos_periodo = cursos_periodo.filter(pk__in=curso_ids)
+    cursos = list(cursos_periodo)
     return {
-        **_datos_asistencia(periodo, cursos, fecha),
-        **_datos_alertas(periodo, cursos, fecha),
+        **_datos_asistencia(periodo, cursos, fecha, curso_ids),
+        **_datos_alertas(periodo, cursos, fecha, curso_ids),
     }

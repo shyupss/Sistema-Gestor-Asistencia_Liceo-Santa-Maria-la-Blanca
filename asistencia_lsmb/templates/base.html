@@ -8,9 +8,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{% block title %}Mi Sitio{% endblock %} · Liceo Santa María la Blanca</title>
     <link rel="shortcut icon" href="{% static 'img/favicon.ico' %}" type="image/x-icon">
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script src="https://unpkg.com/lucide@latest"></script>
-    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+    {% if tailwind_en_navegador %}<script src="https://cdn.tailwindcss.com"></script>
+    {% else %}<script>window.tailwind = {};</script>{# la paleta de tailwind.config.js también la leen los scripts #}
+    {% endif %}
+    <script src="{% static 'vendor/lucide.min.js' %}"></script>
+    <script defer src="{% static 'vendor/alpine.min.js' %}"></script>
     <style>[x-cloak] { display: none !important; }</style>
 
     <!-- Paleta de colores -->
@@ -25,20 +27,16 @@
     <script src="{% static 'js/estilos_archivos.js' %}"></script>
 
     <!-- Chart.js para /monitoreo -->
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="{% static 'vendor/chart.min.js' %}"></script>
     <script src="{% static 'js/monitoreo-utils.js' %}"></script>
 
     <!-- Carga de fuentes -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link
-        href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Lora:ital,wght@0,400..700;1,400..700&display=swap"
-        rel="stylesheet">
+    <link rel="stylesheet" href="{% static 'css/fuentes.css' %}">
 
     <!-- Flatpickr (Calendario en español) -->
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
-    <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
-    <script src="https://cdn.jsdelivr.net/npm/flatpickr/dist/l10n/es.js"></script>
+    <link rel="stylesheet" href="{% static 'vendor/flatpickr.min.css' %}">
+    <script src="{% static 'vendor/flatpickr.min.js' %}"></script>
+    <script src="{% static 'vendor/flatpickr-es.js' %}"></script>
     <style>
         /* Estilos personalizados para Flatpickr adaptados al sistema */
         .flatpickr-calendar {
@@ -115,6 +113,10 @@
             background-color: var(--azul-fondo) !important;
         }
     </style>
+    {% if not tailwind_en_navegador %}
+    <!-- Al final del head, donde lo inserta Tailwind en desarrollo: así la cascada es la misma -->
+    <link rel="stylesheet" href="{% static 'css/tailwind.css' %}">
+    {% endif %}
 </head>
 
 <body class="bg-blanco-fondo">

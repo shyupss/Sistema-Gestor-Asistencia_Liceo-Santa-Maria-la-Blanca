@@ -1,5 +1,3 @@
-# client
+# Código del sistema de asistencia (Django)
 
-> h+enter
-
-![thix theven](https://pbs.twimg.com/media/HFI6MB9bsAAS4Q-?format=jpg&name=medium)
+La instalación se explica en el `README.md` de la carpeta principal.

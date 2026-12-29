@@ -11,11 +11,17 @@ def obtener_periodo_activo(fecha):
     return PeriodoAcademico.objects.filter(anio=fecha.year).first()
 
 
-def obtener_asistencias_base(periodo_id, fecha_fin=None):
+# En todo el módulo, `curso_ids` es el alcance de la sesión (AlcanceSesion.curso_ids): un conjunto de ids al que se
+# limita el resultado, o None si no hay restricción. Se suma a los filtros de curso y nivel, nunca los reemplaza.
+
+
+def obtener_asistencias_base(periodo_id, fecha_fin=None, curso_ids=None):
     """Obtiene el QuerySet base de Asistencia_Alumnos para el periodo."""
     qs = Asistencia_Alumnos.objects.filter(
         paso_lista__curso__periodo_id=periodo_id,
     )
+    if curso_ids is not None:
+        qs = qs.filter(paso_lista__curso_id__in=curso_ids)
     if fecha_fin:
         qs = qs.filter(paso_lista__fecha__lte=fecha_fin)
     return qs.select_related("tipo_asistencia", "paso_lista", "paso_lista__curso")
@@ -56,6 +62,7 @@ def obtener_resumen_asistencias_por_dia(
     nivel=None,
     fecha_inicio=None,
     fecha_fin=None,
+    curso_ids=None,
 ):
     """
     Retorna un diccionario {fecha: (total, ausencias)} para cada día del mes
@@ -66,6 +73,8 @@ def obtener_resumen_asistencias_por_dia(
         paso_lista__fecha__year=anio,
         paso_lista__fecha__month=mes,
     )
+    if curso_ids is not None:
+        qs = qs.filter(paso_lista__curso_id__in=curso_ids)
     if fecha_inicio:
         qs = qs.filter(paso_lista__fecha__gte=fecha_inicio)
     if fecha_fin:
@@ -82,12 +91,15 @@ def obtener_resumen_asistencias_por_dia(
     }
 
 
-def obtener_cursos_disponibles(periodo_id):
+def obtener_cursos_disponibles(periodo_id, curso_ids=None):
     """Retorna los cursos del periodo ordenados por nivel y grupo."""
-    return Curso.objects.filter(periodo_id=periodo_id).select_related("profesor_jefe").order_by("nivel", "grupo")
+    qs = Curso.objects.filter(periodo_id=periodo_id)
+    if curso_ids is not None:
+        qs = qs.filter(pk__in=curso_ids)
+    return qs.select_related("profesor_jefe").order_by("nivel", "grupo")
 
 
-def obtener_alumnos_ids_activos(periodo_id, fecha, curso_id=None, nivel=None):
+def obtener_alumnos_ids_activos(periodo_id, fecha, curso_id=None, nivel=None, curso_ids=None):
     """Obtiene alumnos matriculados y vigentes en un periodo y fecha dados."""
     qs = Matricula.objects.filter(
         periodo_id=periodo_id,
@@ -96,6 +108,8 @@ def obtener_alumnos_ids_activos(periodo_id, fecha, curso_id=None, nivel=None):
         Q(fecha_termino__isnull=True) | Q(fecha_termino__gte=fecha)
     )
 
+    if curso_ids is not None:
+        qs = qs.filter(curso_id__in=curso_ids)
     if curso_id:
         qs = qs.filter(curso_id=curso_id)
     elif nivel:
@@ -104,13 +118,13 @@ def obtener_alumnos_ids_activos(periodo_id, fecha, curso_id=None, nivel=None):
     return set(qs.values_list("alumno_id", flat=True))
 
 
-def obtener_alumnos_ids_por_filtro(periodo_id, fecha, curso_id=None, nivel=None):
+def obtener_alumnos_ids_por_filtro(periodo_id, fecha, curso_id=None, nivel=None, curso_ids=None):
     """
     Retorna un set con los IDs de alumnos que tienen matrícula activa
     en el periodo y fecha dados, filtrados opcionalmente por curso o nivel.
-    Si no hay filtro de curso ni nivel, retorna None (sin restricción).
+    Si no hay filtro de curso ni nivel ni alcance (`curso_ids`), retorna None (sin restricción).
     """
-    if not curso_id and not nivel:
+    if not curso_id and not nivel and curso_ids is None:
         return None
 
     return obtener_alumnos_ids_activos(
@@ -118,10 +132,11 @@ def obtener_alumnos_ids_por_filtro(periodo_id, fecha, curso_id=None, nivel=None)
         fecha,
         curso_id=curso_id,
         nivel=nivel,
+        curso_ids=curso_ids,
     )
 
 
-def obtener_estados_alumnos_filtrados(periodo_id, fecha, curso_id=None, nivel=None):
+def obtener_estados_alumnos_filtrados(periodo_id, fecha, curso_id=None, nivel=None, curso_ids=None):
     """
     Obtiene los EstadoAlumno activos para el periodo, filtrados opcionalmente por curso o nivel.
     """
@@ -129,14 +144,16 @@ def obtener_estados_alumnos_filtrados(periodo_id, fecha, curso_id=None, nivel=No
         periodo_id=periodo_id,
     ).select_related("alumno", "estado")
 
-    alumno_ids = obtener_alumnos_ids_por_filtro(periodo_id, fecha, curso_id=curso_id, nivel=nivel)
+    alumno_ids = obtener_alumnos_ids_por_filtro(
+        periodo_id, fecha, curso_id=curso_id, nivel=nivel, curso_ids=curso_ids,
+    )
     if alumno_ids is not None:
         qs = qs.filter(alumno_id__in=alumno_ids)
 
     return qs
 
 
-def obtener_historial_alertas_filtrado(periodo_id, fecha_fin, curso_id=None, nivel=None):
+def obtener_historial_alertas_filtrado(periodo_id, fecha_fin, curso_id=None, nivel=None, curso_ids=None):
     """
     Obtiene el HistorialEstadoAlumno hasta la fecha_fin, filtrado opcionalmente por curso o nivel.
     """
@@ -146,7 +163,9 @@ def obtener_historial_alertas_filtrado(periodo_id, fecha_fin, curso_id=None, niv
         estado_nuevo__es_no_ideal=True,
     ).select_related("alumno", "estado_nuevo")
 
-    alumno_ids = obtener_alumnos_ids_por_filtro(periodo_id, fecha_fin, curso_id=curso_id, nivel=nivel)
+    alumno_ids = obtener_alumnos_ids_por_filtro(
+        periodo_id, fecha_fin, curso_id=curso_id, nivel=nivel, curso_ids=curso_ids,
+    )
     if alumno_ids is not None:
         qs = qs.filter(alumno_id__in=alumno_ids)
 

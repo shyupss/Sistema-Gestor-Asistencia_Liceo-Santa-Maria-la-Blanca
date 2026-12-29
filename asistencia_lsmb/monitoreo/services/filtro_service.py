@@ -4,7 +4,7 @@ from django.db.models import Q
 from django.urls import reverse
 from django.utils import timezone
 
-from academico.models import Curso, PeriodoAcademico
+from academico.models import PeriodoAcademico
 from asistencia.constantes import ESTADO_ACEPTADA, ESTADO_RECHAZADA
 from alertas.models import Alerta, ConfigGeneral, Funcionario
 from asistencia.models import Justificaciones, Paso_Lista
@@ -248,13 +248,13 @@ def resolver_filtros_actividad_reciente(get_params):
 # CALCULADORES DE DASHBOARDS
 # =========================================================================
 
-def calcular_asistencia_general(periodo, fecha, filtros_ag):
+def calcular_asistencia_general(periodo, fecha, filtros_ag, curso_ids=None):
     meta = ConfigGeneral.obtener().meta_asistencia
     if not periodo:
         return {"porcentaje": 0, "meta": meta, "periodo": "Sin periodo académico"}
 
     inicio, fin = _rango_periodo(periodo, fecha)
-    asistencias = obtener_asistencias_base(periodo.pk, fin).filter(
+    asistencias = obtener_asistencias_base(periodo.pk, fin, curso_ids=curso_ids).filter(
         paso_lista__fecha__gte=inicio,
     )
 
@@ -278,7 +278,7 @@ def calcular_asistencia_general(periodo, fecha, filtros_ag):
     curso_id = filtros_ag.get("curso")
     nivel = filtros_ag.get("nivel")
     if curso_id:
-        curso_obj = Curso.objects.filter(pk=curso_id).first()
+        curso_obj = obtener_cursos_disponibles(periodo.pk, curso_ids).filter(pk=curso_id).first()
         if curso_obj:
             partes_descripcion.append(f"{curso_obj.nivel_romano}° Medio {curso_obj.grupo}")
     elif nivel:
@@ -293,12 +293,12 @@ def calcular_asistencia_general(periodo, fecha, filtros_ag):
     }
 
 
-def calcular_evolucion_asistencia(periodo, fecha, filtros_evo):
+def calcular_evolucion_asistencia(periodo, fecha, filtros_evo, curso_ids=None):
     if not periodo:
         return {"labels": [], "valores": [], "detalle_mes": None}
 
     inicio, fin = _rango_periodo(periodo, fecha)
-    asistencias = obtener_asistencias_base(periodo.pk, fin).filter(
+    asistencias = obtener_asistencias_base(periodo.pk, fin, curso_ids=curso_ids).filter(
         paso_lista__fecha__gte=inicio,
     )
 
@@ -329,6 +329,7 @@ def calcular_evolucion_asistencia(periodo, fecha, filtros_evo):
             nivel=filtros_evo.get("nivel"),
             fecha_inicio=inicio,
             fecha_fin=fin,
+            curso_ids=curso_ids,
         )
 
         dias_labels = []
@@ -357,7 +358,7 @@ def calcular_evolucion_asistencia(periodo, fecha, filtros_evo):
     }
 
 
-def calcular_alertas_por_nivel(periodo, fecha, filtros_apn):
+def calcular_alertas_por_nivel(periodo, fecha, filtros_apn, curso_ids=None):
     if not periodo:
         return resumen_alertas_por_nivel([])
 
@@ -366,11 +367,12 @@ def calcular_alertas_por_nivel(periodo, fecha, filtros_apn):
         fecha,
         curso_id=filtros_apn.get("curso"),
         nivel=filtros_apn.get("nivel"),
+        curso_ids=curso_ids,
     )
     return resumen_alertas_por_nivel(estados)
 
 
-def calcular_tendencia_alertas(periodo, fecha, filtros_ten):
+def calcular_tendencia_alertas(periodo, fecha, filtros_ten, curso_ids=None):
     if not periodo:
         return {"labels": [], "valores": []}
 
@@ -379,6 +381,7 @@ def calcular_tendencia_alertas(periodo, fecha, filtros_ten):
         fecha,
         curso_id=filtros_ten.get("curso"),
         nivel=filtros_ten.get("nivel"),
+        curso_ids=curso_ids,
     )
 
     inicio, fin = _rango_periodo(periodo, fecha)
@@ -395,7 +398,7 @@ def calcular_tendencia_alertas(periodo, fecha, filtros_ten):
     }
 
 
-def calcular_justificaciones(periodo, fecha, filtros_just):
+def calcular_justificaciones(periodo, fecha, filtros_just, curso_ids=None):
     """
     Calcula las justificaciones pendientes de revisión y las métricas
     aplicando filtros opcionales de curso y nivel.
@@ -403,13 +406,15 @@ def calcular_justificaciones(periodo, fecha, filtros_just):
     curso_id = filtros_just.get("curso")
     nivel = filtros_just.get("nivel")
 
-    alumno_ids = None
+    # Sin período no hay cursos: quien tiene alcance limitado no ve ninguna solicitud.
+    alumno_ids = None if curso_ids is None else set()
     if periodo:
         alumno_ids = obtener_alumnos_ids_activos(
             periodo.pk,
             fecha,
             curso_id=curso_id,
             nivel=nivel,
+            curso_ids=curso_ids,
         )
 
     pendientes = list(obtener_justificaciones_pendientes_filtradas(fecha, alumno_ids=alumno_ids))
@@ -438,7 +443,7 @@ def calcular_justificaciones(periodo, fecha, filtros_just):
     }
 
 
-def calcular_actividad_reciente(periodo, fecha, filtros_act):
+def calcular_actividad_reciente(periodo, fecha, filtros_act, curso_ids=None):
     """
     Recopila y filtra el feed de eventos de actividad reciente según:
     - actor (sistema vs funcionario o funcionario_id)
@@ -450,12 +455,13 @@ def calcular_actividad_reciente(periodo, fecha, filtros_act):
     actor = filtros_act.get("actor")
     curso_id = filtros_act.get("curso")
 
-    alumno_ids_curso = None
+    alumno_ids_curso = None if curso_ids is None else set()
     if periodo:
         alumno_ids_curso = obtener_alumnos_ids_activos(
             periodo.pk,
             fecha,
             curso_id=curso_id,
+            curso_ids=curso_ids,
         )
 
     eventos = []
@@ -561,6 +567,8 @@ def calcular_actividad_reciente(periodo, fecha, filtros_act):
         qs_pasos = Paso_Lista.objects.filter(fecha__lte=fecha).select_related(
             "curso", "funcionario", "funcionario__cargo"
         )
+        if curso_ids is not None:
+            qs_pasos = qs_pasos.filter(curso_id__in=curso_ids)
         if periodo:
             qs_pasos = qs_pasos.filter(curso__periodo_id=periodo.pk)
         if curso_id:
@@ -593,6 +601,7 @@ def obtener_opciones_filtros(
     filtros_ten=None,
     filtros_just=None,
     filtros_act=None,
+    curso_ids=None,
 ):
     """
     Retorna los catálogos de opciones y los filtros activos para cada dashboard.
@@ -604,7 +613,7 @@ def obtener_opciones_filtros(
     filtros_just = filtros_just or {}
     filtros_act = filtros_act or {}
 
-    cursos = list(obtener_cursos_disponibles(periodo_id)) if periodo_id else []
+    cursos = list(obtener_cursos_disponibles(periodo_id, curso_ids)) if periodo_id else []
     cursos_data = [
         {
             "id": c.pk,

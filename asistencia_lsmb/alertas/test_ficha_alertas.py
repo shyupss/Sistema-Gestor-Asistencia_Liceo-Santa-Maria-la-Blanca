@@ -250,12 +250,12 @@ class FichaEnLaPaginaTests(FichaBase):
         self.assertNotContains(respuesta, BOTON)
         self.assertNotContains(respuesta, SCRIPT)
 
-    def test_curso_fuera_de_alcance_no_hay_boton(self):
+    def test_la_ficha_de_un_alumno_fuera_de_alcance_responde_404(self):
         otro = self._funcionario(2, self.rol_seleccionados)
         FuncionarioCurso.objects.create(funcionario=otro, curso=self.otro_curso)
         autenticar_funcionario(self.client, otro)
-        respuesta = self._ficha()
-        self.assertNotContains(respuesta, BOTON)
+        respuesta = self.client.get(reverse("perfil_alumno", args=[self.alumno.pk]), {"tab": "alertas"})
+        self.assertEqual(respuesta.status_code, 404)
 
     def test_alerta_cerrada_muestra_el_motivo_sin_boton_ni_pendiente(self):
         self._cerrar(motivo="recuperado")
@@ -283,6 +283,7 @@ class FichaEnLaPaginaTests(FichaBase):
 
     def test_alumno_sin_alertas_muestra_el_texto_vacio(self):
         otro = self._alumno(2)
+        self._matricula(otro, self.curso)
         respuesta = self.client.get(reverse("perfil_alumno", args=[otro.pk]), {"tab": "alertas"})
         self.assertEqual(respuesta.status_code, 200)
         self.assertContains(respuesta, "No hay alertas registradas.")
@@ -385,15 +386,15 @@ class FichaDelCursoTests(FichaBase):
             fetch_redirect_response=False,
         )
 
-    def test_funcionario_de_otro_curso_ve_la_lista_sin_botones(self):
+    def test_funcionario_de_otro_curso_no_abre_la_ficha(self):
         otro = self._funcionario(2, self.rol_seleccionados)
         FuncionarioCurso.objects.create(funcionario=otro, curso=self.otro_curso)
         autenticar_funcionario(self.client, otro)
-        respuesta = self._ficha()
-        self.assertContains(respuesta, PENDIENTE_SISTEMA)
-        self.assertNotContains(respuesta, BOTON)
+        respuesta = self.client.get(reverse("perfil_curso", args=[self.curso.pk]), {"tab": "alertas"})
+        self.assertEqual(respuesta.status_code, 404)
 
     def test_curso_sin_alertas_muestra_el_texto_vacio(self):
+        FuncionarioCurso.objects.create(funcionario=self.revisor, curso=self.otro_curso)
         respuesta = self._ficha(self.otro_curso)
         self.assertContains(respuesta, "No hay alertas registradas.")
 

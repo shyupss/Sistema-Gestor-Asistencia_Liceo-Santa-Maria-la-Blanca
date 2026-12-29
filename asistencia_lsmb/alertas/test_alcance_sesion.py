@@ -4,6 +4,7 @@ import datetime
 from django.contrib.auth.models import AnonymousUser
 from django.core.exceptions import PermissionDenied
 from django.db.models import QuerySet
+from django.http import Http404
 from django.test import RequestFactory, TestCase
 
 from academico.models import Alumno, Curso, EstadoMatricula, Matricula, PeriodoAcademico
@@ -251,3 +252,102 @@ class AlumnosVisiblesTests(BaseAlcanceSesion):
         self.assertIsInstance(resultado, QuerySet)
         self.assertEqual(resultado.count(), 3)
         self.assertEqual(resultado.filter(nombre__startswith="Alumno").order_by("nombre").count(), 3)
+
+
+class FiltrosYConsultasPorObjetoTests(BaseAlcanceSesion):
+    """filtrar_cursos/filtrar_alumnos para las listas, y ve_*/exigir_* para abrir un curso o una ficha."""
+
+    def setUp(self):
+        super().setUp()
+        self.profesor = self.funcionario(self.rol_seleccionados)
+        self.curso_propio = self.cursos[(1, "A")]
+        self.curso_ajeno = self.cursos[(1, "B")]
+        self.curso_propio.profesor_jefe = self.profesor
+        self.curso_propio.save()
+        self.alcance = AlcanceSesion(self.profesor)
+        self.alcance_todos = AlcanceSesion(self.funcionario(self.rol_todos))
+
+    def test_filtrar_cursos_deja_solo_los_del_alcance_y_conserva_el_queryset(self):
+        base = Curso.objects.filter(periodo=self.periodo).order_by("nivel", "grupo")
+        resultado = self.alcance.filtrar_cursos(base, self.periodo)
+        self.assertIsInstance(resultado, QuerySet)
+        self.assertEqual(list(resultado), [self.curso_propio])
+        self.assertEqual(set(self.alcance_todos.filtrar_cursos(base, self.periodo)), set(self.cursos.values()))
+
+    def test_filtrar_cursos_sin_periodo_no_deja_ninguno_salvo_para_todos(self):
+        base = Curso.objects.all()
+        self.assertFalse(self.alcance.filtrar_cursos(base, None).exists())
+        self.assertTrue(self.alcance_todos.filtrar_cursos(base, None).exists())
+
+    def test_filtrar_alumnos_deja_solo_los_visibles(self):
+        propio = self.alumno(self.curso_propio)
+        ajeno = self.alumno(self.curso_ajeno)
+        sin_matricula = self.alumno()
+        base = Alumno.objects.all()
+        self.assertEqual(set(self.alcance.filtrar_alumnos(base, self.periodo, HOY)), {propio})
+        self.assertEqual(
+            set(self.alcance_todos.filtrar_alumnos(base, self.periodo, HOY)), {propio, ajeno, sin_matricula},
+        )
+
+    def test_filtrar_alumnos_no_duplica_con_varias_matriculas(self):
+        # Dos matrículas del mismo alumno en el mismo curso (una terminada y otra activa): aparece una sola vez.
+        alumno = self.alumno(self.curso_propio, termino=datetime.date(2026, 4, 1))
+        self.matricular(alumno, self.curso_propio, desde=datetime.date(2026, 4, 2))
+        self.assertEqual(self.alcance.filtrar_alumnos(Alumno.objects.all(), self.periodo, HOY).count(), 1)
+
+    def test_ve_curso_usa_el_periodo_del_propio_curso(self):
+        self.assertTrue(self.alcance.ve_curso(self.curso_propio))
+        self.assertFalse(self.alcance.ve_curso(self.curso_ajeno))
+        self.assertFalse(self.alcance.ve_curso(self.curso_otro_periodo))
+        self.asignar(self.profesor, self.curso_otro_periodo)
+        self.assertTrue(self.alcance.ve_curso(self.curso_otro_periodo))
+        for curso in self.cursos.values():
+            self.assertTrue(self.alcance_todos.ve_curso(curso))
+
+    def test_exigir_curso_responde_404_fuera_de_alcance(self):
+        self.alcance.exigir_curso(self.curso_propio)
+        with self.assertRaises(Http404):
+            self.alcance.exigir_curso(self.curso_ajeno)
+        self.alcance_todos.exigir_curso(self.curso_ajeno)
+
+    def test_ve_alumno_en_el_curso_propio_ajeno_y_sin_matricula(self):
+        propio = self.alumno(self.curso_propio)
+        ajeno = self.alumno(self.curso_ajeno)
+        sin_matricula = self.alumno()
+        self.assertTrue(self.alcance.ve_alumno(propio, self.periodo, HOY))
+        self.assertFalse(self.alcance.ve_alumno(ajeno, self.periodo, HOY))
+        self.assertFalse(self.alcance.ve_alumno(sin_matricula, self.periodo, HOY))
+        for alumno in (propio, ajeno, sin_matricula):
+            self.assertTrue(self.alcance_todos.ve_alumno(alumno, self.periodo, HOY))
+
+    def test_ve_alumno_que_dejo_el_curso_igual_que_alertas(self):
+        retirado = self.alumno(self.curso_propio, termino=HOY - datetime.timedelta(days=1))
+        self.assertTrue(self.alcance.ve_alumno(retirado, self.periodo, HOY))
+
+    def test_no_ve_al_alumno_trasladado_a_un_curso_ajeno(self):
+        alumno = self.alumno(self.curso_propio, termino=datetime.date(2026, 5, 1))
+        self.matricular(alumno, self.curso_ajeno, desde=datetime.date(2026, 5, 2))
+        self.assertFalse(self.alcance.ve_alumno(alumno, self.periodo, HOY))
+        otro = AlcanceSesion(self.funcionario(self.rol_seleccionados))
+        self.asignar(otro.funcionario, self.curso_ajeno)
+        self.assertTrue(otro.ve_alumno(alumno, self.periodo, HOY))
+
+    def test_ve_alumno_sin_periodo_solo_para_quien_ve_todos(self):
+        alumno = self.alumno(self.curso_propio)
+        self.assertFalse(self.alcance.ve_alumno(alumno, None, HOY))
+        self.assertTrue(self.alcance_todos.ve_alumno(alumno, None, HOY))
+
+    def test_exigir_alumno_responde_404_fuera_de_alcance(self):
+        propio = self.alumno(self.curso_propio)
+        ajeno = self.alumno(self.curso_ajeno)
+        self.alcance.exigir_alumno(propio, self.periodo, HOY)
+        with self.assertRaises(Http404):
+            self.alcance.exigir_alumno(ajeno, self.periodo, HOY)
+
+    def test_sin_acceso_no_ve_ni_abre_nada(self):
+        sin_acceso = AlcanceSesion(self.funcionario(self.rol_todos, cuenta_activa=False))
+        alumno = self.alumno(self.curso_propio)
+        self.assertFalse(sin_acceso.filtrar_cursos(Curso.objects.all(), self.periodo).exists())
+        self.assertFalse(sin_acceso.filtrar_alumnos(Alumno.objects.all(), self.periodo, HOY).exists())
+        self.assertFalse(sin_acceso.ve_curso(self.curso_propio))
+        self.assertFalse(sin_acceso.ve_alumno(alumno, self.periodo, HOY))

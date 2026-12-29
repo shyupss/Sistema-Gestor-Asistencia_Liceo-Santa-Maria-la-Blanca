@@ -6,6 +6,8 @@ from django.utils import timezone
 
 from babel.dates import format_datetime, format_date
 
+from alertas.queries.periodo_queries import periodo_actual
+from alertas.services.alcance_sesion import alcance_o_denegar
 from asistencia.models import Estados_Solicitud, Justificaciones
 from asistencia.models import Asistencia_Alumnos
 from asistencia.constantes import ESTADO_ACEPTADA, ESTADO_RECHAZADA
@@ -13,6 +15,7 @@ from asistencia.services.asistencia_service import recalcular_estado_alumno
 from academico.models import PeriodoAcademico
 
 def pagina_justificaciones_ficha(request):
+    alcance = alcance_o_denegar(request)
     id_justificacion = request.GET.get('id')
     justificacion = get_object_or_404(
         Justificaciones.objects.select_related(
@@ -20,6 +23,9 @@ def pagina_justificaciones_ficha(request):
         ).prefetch_related('adjuntos'),
         pk=id_justificacion,
     )
+    # Antes de leer o resolver: fuera del alcance responde 404, también por POST.
+    fecha_hoy = timezone.localdate()
+    alcance.exigir_alumno(justificacion.alumno, periodo_actual(fecha_hoy), fecha_hoy)
 
     if request.method == 'POST':
         accion = request.POST.get('accion')
@@ -33,7 +39,8 @@ def pagina_justificaciones_ficha(request):
             with transaction.atomic():
                 justificacion.estado_solicitud = estado
                 justificacion.fecha_resolucion = timezone.now()
-                justificacion.save(update_fields=['estado_solicitud', 'fecha_resolucion'])
+                justificacion.funcionario_resuelve = alcance.funcionario
+                justificacion.save(update_fields=['estado_solicitud', 'fecha_resolucion', 'funcionario_resuelve'])
 
                 if estado.cubre_ausencia:
                     # Vincula las ausencias del rango y recalcula cada periodo afectado.

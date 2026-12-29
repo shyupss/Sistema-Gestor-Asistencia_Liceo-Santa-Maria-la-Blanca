@@ -1,0 +1,6 @@
+# Recibe HTTPS y lo pasa al sistema. Caddy pide y renueva el certificado, y envía al sistema el dominio (Host) y
+# X-Forwarded-Proto, que el inicio de sesión necesita.
+{$DOMINIO} {
+	encode gzip
+	reverse_proxy web:8000
+}

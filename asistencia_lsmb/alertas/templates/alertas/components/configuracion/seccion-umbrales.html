@@ -85,6 +85,13 @@
             <i data-lucide="grip-vertical" class="h-3.5 w-3.5 shrink-0"></i>
             Arrastra el ícono de la izquierda para reordenar los niveles. Los porcentajes se quedan en su posición.
         </p>
+        {% if roles_que_reciben_todo %}
+        <!-- Estos roles no salen en "Notificar a": la opción está en el rol, no en el nivel -->
+        <p class="flex items-start gap-1.5 text-gris-texto">
+            <i data-lucide="info" class="h-3.5 w-3.5 shrink-0"></i>
+            <span>{{ roles_que_reciben_todo|join:", " }} {{ roles_que_reciben_todo|length|pluralize:"recibe,reciben" }} siempre todas las alertas, sin importar a quién se notifique en cada nivel. Se cambia en Administración → Accesos.</span>
+        </p>
+        {% endif %}
         <p x-show="motivoNoAgregar" x-cloak x-text="motivoNoAgregar" class="text-gris-texto"></p>
     </div>
 

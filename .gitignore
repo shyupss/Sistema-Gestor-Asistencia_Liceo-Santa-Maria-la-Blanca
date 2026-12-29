@@ -2,8 +2,15 @@
 *__pycache__
 .env
 .env.server
+.env.entrega
 .vscode
 asistencia_lsmb/staticfiles/
 LOCAL_*.py
 */LOCAL_*.py
 asistencia_lsmb/administracion/test_files/
+
+# Datos reales y archivos locales: nunca al repositorio
+personal*.xlsx
+asistencia_lsmb/media/
+asistencia_lsmb/db.sqlite3
+node_modules/

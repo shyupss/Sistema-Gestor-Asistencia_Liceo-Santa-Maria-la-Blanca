@@ -7,7 +7,7 @@ from io import StringIO
 import openpyxl
 from django.core.management import call_command
 from django.core.management.base import CommandError
-from django.test import TestCase
+from django.test import SimpleTestCase, TestCase
 
 from administracion.permisos import puede_administrar
 from academico.models import Curso, PeriodoAcademico
@@ -410,3 +410,18 @@ class PrimerLoginTests(BaseAccesos):
         cuenta.refresh_from_db()
         self.assertEqual((cuenta.usuario, cuenta.google_sub), (usuario, "sub-1"))
         self.assertIsNone(backend.authenticate(None, google_claims=self.claims("otro@lsmb.cl", sub="sub-2")))
+
+
+class VariantesDeFuncionTests(SimpleTestCase):
+    def test_variantes_escritas_a_mano_dan_el_mismo_rol(self):
+        casos = {
+            "Rector": ("Director", "DIRECTORA "),
+            "Trabajadora social": ("Asistente Social ", "Trabajadora social", "trabajador social"),
+            "Administrador": ("informatico", "Informática"),
+            "Profesor": ("Docente PIE", "docente matematica ", "Profesora de inglés", "profesor"),
+            "Funcionario": ("inspectora internado", "Profesionales PIE", "asistente de aula", "Auxiliar "),
+        }
+        for rol, funciones in casos.items():
+            for funcion in funciones:
+                with self.subTest(funcion=funcion):
+                    self.assertEqual(clasificar(funcion)[1], rol)

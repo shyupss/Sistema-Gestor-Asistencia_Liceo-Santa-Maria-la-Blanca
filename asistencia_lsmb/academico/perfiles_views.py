@@ -16,6 +16,8 @@ from academico.services.academico_service import (
     promedio_asistencia,
     porcentaje_asistencia,
 )
+from alertas.queries.periodo_queries import periodo_actual
+from alertas.services.alcance_sesion import alcance_o_denegar
 from alertas.models import Alerta, ConfigGeneral, EstadoAlumno, HistorialEstadoAlumno
 from asistencia.constantes import ESTADO_ACEPTADA, ESTADO_PENDIENTE
 from asistencia.models import Asistencia_Alumnos, Justificaciones, Paso_Lista
@@ -116,6 +118,7 @@ def _resumen_asistencia(registros, inicio, fin):
 
 
 def perfil_curso(request, curso_id):
+    alcance = alcance_o_denegar(request)
     fecha_hoy = timezone.localdate()
     filtro_asistencia = _fecha_filtro(request, fecha_hoy, default_vista="mes")
     tab = request.GET.get("tab", "informacion")
@@ -134,6 +137,7 @@ def perfil_curso(request, curso_id):
         Curso.objects.select_related("periodo", "profesor_jefe"),
         pk=curso_id,
     )
+    alcance.exigir_curso(curso)
     matriculas = list(obtener_alumnos_curso(curso, fecha_hoy))
     matriculas_paginadas = Paginator(matriculas, 20).get_page(
         request.GET.get("estudiantes_page")
@@ -478,6 +482,7 @@ def perfil_curso(request, curso_id):
 
 
 def perfil_alumno(request, alumno_id):
+    alcance = alcance_o_denegar(request)
     fecha_hoy = timezone.localdate()
     filtro_asistencia = _fecha_filtro(request, fecha_hoy)
     tab = request.GET.get("tab", "informacion")
@@ -486,6 +491,7 @@ def perfil_alumno(request, alumno_id):
         tab = "informacion"
 
     alumno = get_object_or_404(Alumno, pk=alumno_id)
+    alcance.exigir_alumno(alumno, periodo_actual(fecha_hoy), fecha_hoy)
     matricula = (
         Matricula.objects.filter(alumno=alumno, periodo__anio=fecha_hoy.year)
         .filter(Q(fecha_termino__isnull=True) | Q(fecha_termino__gt=fecha_hoy))

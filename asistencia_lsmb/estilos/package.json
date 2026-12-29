@@ -1,0 +1,11 @@
+{
+  "name": "estilos-lsmb",
+  "private": true,
+  "description": "Compila static/css/tailwind.css",
+  "scripts": {
+    "compilar": "tailwindcss -c tailwind.config.cjs -i entrada.css -o ../static/css/tailwind.css --minify"
+  },
+  "devDependencies": {
+    "tailwindcss": "3.4.19"
+  }
+}

@@ -7,7 +7,8 @@ from django.utils import timezone
 from urllib.parse import urlencode
 
 from academico.models import Curso
-from alertas.services.identidad import funcionario_actual
+from alertas.queries.periodo_queries import periodo_actual
+from alertas.services.alcance_sesion import alcance_de_sesion
 from asistencia.constantes import TIPO_ATRASADO, TIPO_AUSENTE, TIPO_PRESENTE
 from asistencia.models import (
     Asistencia_Alumnos,
@@ -34,14 +35,17 @@ def pagina_registrar_asistencia(request):
         fecha = timezone.localdate()
     curso_id = request.GET.get("curso") or request.POST.get("curso")
 
-    cursos = Curso.objects.filter(
-        periodo__anio=fecha.year,
+    # Quien pasa lista es quien tiene la sesión: no se acepta otro funcionario desde el formulario.
+    alcance = alcance_de_sesion(request)
+    if alcance is None:
+        return HttpResponseForbidden("Tu cuenta no tiene acceso para registrar asistencia.")
+    funcionario = alcance.funcionario
+
+    # Un curso fuera del alcance responde 404 tanto al abrirlo como al guardar (GET y POST usan esta misma lista).
+    cursos = alcance.filtrar_cursos(
+        Curso.objects.filter(periodo__anio=fecha.year), periodo_actual(fecha),
     ).order_by("nivel", "grupo")
     tipos_asistencia = list(obtener_tipos_asistencia())
-    # Quien pasa lista es quien tiene la sesión: no se acepta otro funcionario desde el formulario.
-    funcionario = funcionario_actual(request)
-    if funcionario is None:
-        return HttpResponseForbidden("Tu cuenta no tiene acceso para registrar asistencia.")
 
     curso = None
     alumnos = []

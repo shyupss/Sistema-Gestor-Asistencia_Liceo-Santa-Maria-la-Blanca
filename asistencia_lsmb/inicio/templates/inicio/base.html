@@ -8,18 +8,14 @@
     <title>Iniciar sesión · Liceo Santa María la Blanca</title>
     <link rel="shortcut icon" href="{% static 'img/favicon.ico' %}" type="image/x-icon">
 
-    <script src="https://cdn.tailwindcss.com"></script>
+    {% if tailwind_en_navegador %}<script src="https://cdn.tailwindcss.com"></script>
+    {% else %}<script>window.tailwind = {};</script>{# la paleta de tailwind.config.js también la leen los scripts #}
+    {% endif %}
     <script src="{% static 'js/tailwind.config.js' %}"></script>
-    <script src="https://unpkg.com/lucide@latest"></script>
-    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+    <script src="{% static 'vendor/lucide.min.js' %}"></script>
+    <script defer src="{% static 'vendor/alpine.min.js' %}"></script>
 
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link
-        href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Lora:ital,wght@0,400..700;1,400..700&display=swap"
-        rel="stylesheet">
-    <!-- Google Sans para el botón de conectar con google -->
-    <link href="https://fonts.googleapis.com/css2?family=Google+Sans:wght@500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{% static 'css/fuentes.css' %}">
 
     <style>
         .onda {
@@ -50,6 +46,10 @@
             .onda:nth-child(6) { animation-delay: calc(var(--ciclo) * -5 / 6); }
         }
     </style>
+    {% if not tailwind_en_navegador %}
+    <!-- Al final del head, donde lo inserta Tailwind en desarrollo: así la cascada es la misma -->
+    <link rel="stylesheet" href="{% static 'css/tailwind.css' %}">
+    {% endif %}
 </head>
 
 <body class="bg-azul-oscuro font-sans text-negro-texto antialiased lg:bg-blanco">

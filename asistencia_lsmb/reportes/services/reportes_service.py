@@ -69,7 +69,8 @@ def describir_alcance_cursos(cursos_incluidos, cursos_disponibles):
     return f"{cantidad} — {detalle}" if detalle else cantidad
 
 
-def resolver_filtros(request, periodos):
+def resolver_filtros(request, periodos, alcance):
+    """Período, semestre y cursos pedidos. Solo entrega cursos del alcance de la sesión."""
     anios = {str(periodo.anio): periodo for periodo in periodos}
     anio_actual = str(timezone.localdate().year)
     parametros = request.POST if request.method == "POST" else request.GET
@@ -82,7 +83,8 @@ def resolver_filtros(request, periodos):
     if semestre not in {"1", "2", "3"}:
         semestre = "3"
 
-    cursos = obtener_cursos(periodo)
+    visibles = alcance.curso_ids(periodo)
+    cursos = [curso for curso in obtener_cursos(periodo) if visibles is None or curso.pk in visibles]
     cursos_ids = {
         int(valor)
         for valor in parametros.getlist("curso")

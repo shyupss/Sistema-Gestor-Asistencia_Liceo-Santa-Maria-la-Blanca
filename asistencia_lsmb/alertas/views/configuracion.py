@@ -25,7 +25,18 @@ from alertas.services.configuracion_service import (
     guardar_config,
     puede_configurar,
 )
+from alertas.models import Rol
+from alertas.services.alertas_service import PERMISO_REVISAR_ALERTAS
 from alertas.services.identidad import funcionario_actual
+
+
+def _roles_que_reciben_todo():
+    """Nombres de los roles que reciben todas las alertas aunque no estén en «Notificar a» de ningún nivel."""
+    return list(
+        Rol.objects.filter(
+            recibe_todos_los_cursos_marcados=True, permisos_asignados__permiso__codigo=PERMISO_REVISAR_ALERTAS,
+        ).order_by("nombre").values_list("nombre", flat=True)
+    )
 
 
 @ensure_csrf_cookie
@@ -41,6 +52,7 @@ def pagina_configuracion(request):
         "volver_label": "alertas",
         "nav_activa": "alertas",  # resalta "Alertas" en la navbar (ver navbar-*-button.html)
         "datos_config": datos_config(),
+        "roles_que_reciben_todo": _roles_que_reciben_todo(),
     }
     return render(request, "alertas/configuracion.html", contexto)
 

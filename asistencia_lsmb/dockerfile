@@ -1,3 +1,11 @@
+# -- estilos: compila Tailwind con las clases que se usan en las plantillas --
+FROM node:22-slim AS estilos
+WORKDIR /app/estilos
+COPY estilos/package.json estilos/package-lock.json ./
+RUN npm ci
+COPY . /app
+RUN npm run compilar
+
 # comenzamos con una imagen ligera de python
 FROM python:3.11-slim
 
@@ -26,6 +34,7 @@ RUN uv sync --frozen --no-dev
 # 1. crear usuario no privilegiado y copiar el código
 RUN useradd -m web-user
 COPY --chown=web-user:web-user . .
+COPY --from=estilos --chown=web-user:web-user /app/static/css/tailwind.css ./static/css/tailwind.css
 
 # crear la carpeta de estáticos con permisos para web-user
 # (no existe en el repo, collectstatic la necesita en runtime)

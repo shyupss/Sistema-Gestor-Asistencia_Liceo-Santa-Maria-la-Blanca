@@ -16,9 +16,8 @@ Including another URLconf
 """
 from django.contrib import admin
 from django.urls import include, path
-from django.conf import settings
-from django.conf.urls.static import static
 from inicio import views as inicio_views
+from inicio.archivos import descargar_archivo
 from academico import views as academico_views
 from academico import perfiles_views
 from alertas.views import ver_como as ver_como_views
@@ -40,7 +39,6 @@ urlpatterns = [
     path('monitoreo/', include("monitoreo.urls")),
     path('alertas/', include("alertas.urls")),
     path('administracion/', include("administracion.urls")),
+    # Archivos subidos: con sesión y dentro del alcance, igual en desarrollo y en producción.
+    path('media/<path:ruta>', descargar_archivo, name='descargar_archivo'),
 ]
-
-if settings.DEBUG:
-    urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)

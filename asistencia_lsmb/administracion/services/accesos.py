@@ -81,17 +81,17 @@ def clasificar(funcion):
     clave = _clave(funcion)
     if not clave:
         return CARGO_SIN_FUNCION, ROL_BASICO
-    if clave == "asistente social":
+    if clave in ("asistente social", "trabajadora social", "trabajador social"):
         return "Trabajadora social", "Trabajadora social"
-    if clave == "director":
+    if clave in ("director", "directora"):
         return "Director", "Rector"
     if clave == "inspectora general" or clave == "inspector general":
         return "Inspector general", "Inspector general"
     if clave in ("inspector", "inspectora"):
         return "Inspector", "Inspector"
-    if clave == "informatico":
+    if clave in ("informatico", "informatica"):
         return "Informático", "Administrador"
-    if clave.startswith("docente"):
+    if clave.split()[0] in ("docente", "docentes", "profesor", "profesora"):
         # El formulario de curso ofrece como profesor jefe a quien tiene el cargo "Profesor".
         return "Profesor", "Profesor"
     texto = " ".join(str(funcion).split())

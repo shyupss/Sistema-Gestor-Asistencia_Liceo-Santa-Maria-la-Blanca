@@ -6,7 +6,7 @@
 {% block content %}
 
 <!-- SortableJS para reordenar los niveles de umbral arrastrando -->
-<script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.7/Sortable.min.js"></script>
+<script src="{% static 'vendor/Sortable.min.js' %}"></script>
 <script src="{% static 'alertas/js/configuracion.js' %}"></script>
 {{ datos_config|json_script:"datos-config-alertas" }}
 

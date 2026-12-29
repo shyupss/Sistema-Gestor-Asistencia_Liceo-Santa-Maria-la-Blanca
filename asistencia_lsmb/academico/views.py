@@ -6,6 +6,8 @@ from django.db.models import F, Q
 from django.shortcuts import render
 from django.utils import timezone
 
+from alertas.queries.periodo_queries import periodo_actual
+from alertas.services.alcance_sesion import alcance_o_denegar
 from academico.queries.academico_queries import (
     obtener_alumnos,
     obtener_cursos,
@@ -57,13 +59,17 @@ def _datos_paginacion(request, orden_predeterminado):
 
 
 def pagina_alumnos(request):
+    alcance = alcance_o_denegar(request)
     fecha_hoy = timezone.localdate()
     parametros = _datos_paginacion(request, "asc")
     if parametros["orden"] not in {"asc", "desc"}:
         parametros["orden"] = "asc"
 
     estados = obtener_estados_asistencia()
-    alumnos_base = obtener_alumnos(fecha_hoy)
+    # Solo los alumnos del alcance de la sesión: los indicadores también se calculan sobre ellos.
+    alumnos_base = alcance.filtrar_alumnos(
+        obtener_alumnos(fecha_hoy), periodo_actual(fecha_hoy), fecha_hoy,
+    )
     alumnos_con_datos, resumen = preparar_alumnos(alumnos_base, estados)
     alumnos_qs = alumnos_base
 
@@ -119,6 +125,7 @@ def pagina_alumnos(request):
 
 
 def pagina_cursos(request):
+    alcance = alcance_o_denegar(request)
     fecha_hoy = timezone.localdate()
     parametros = _datos_paginacion(request, "curso")
     if parametros["orden"] not in {"curso", "asc", "desc"}:
@@ -126,7 +133,9 @@ def pagina_cursos(request):
 
     estados = obtener_estados_asistencia()
     cursos, resumen = preparar_cursos(
-        obtener_cursos(fecha_hoy), fecha_hoy, estados
+        alcance.filtrar_cursos(obtener_cursos(fecha_hoy), periodo_actual(fecha_hoy)),
+        fecha_hoy,
+        estados,
     )
 
     if parametros["orden"] in {"asc", "desc"}:

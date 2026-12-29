@@ -6,3 +6,8 @@ __pycache__/
 .env
 .gitignore
 *.log
+staticfiles/
+db.sqlite3
+personal*.xlsx
+node_modules/
+estilos/node_modules/

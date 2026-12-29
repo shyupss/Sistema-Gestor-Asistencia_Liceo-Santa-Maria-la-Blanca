@@ -80,6 +80,22 @@ class PestanaTests(BasePersonal):
         respuesta = self.client.get(reverse("administracion") + "?tab=personal")
         self.assertContains(respuesta, "tab: 'personal'")
 
+    def test_acepta_arrastrar_el_archivo_y_ofrece_la_plantilla(self):
+        html_pestana = self.client.get(reverse("administracion")).content.decode()
+        self.assertIn("$refs.selectorPersonal.files = $event.dataTransfer.files", html_pestana)
+        self.assertIn('x-ref="selectorPersonal"', html_pestana)
+        self.assertIn(reverse("descargar_plantilla_carga", args=["personal"]), html_pestana)
+
+    def test_la_plantilla_descargada_se_puede_subir_tal_cual(self):
+        plantilla = self.client.get(reverse("descargar_plantilla_carga", args=["personal"]))
+        self.assertIn("plantilla_personal.xlsx", plantilla["Content-Disposition"])
+        hoja = openpyxl.load_workbook(BytesIO(plantilla.content)).active
+        comentarios = {celda.value: celda.comment.text for celda in hoja[1]}
+        self.assertEqual({c for c, texto in comentarios.items() if "opcional" in texto}, {"Materno"})
+        respuesta = self.revisar(contenido=plantilla.content)
+        self.assertEqual(respuesta.status_code, 200)
+        token_de(respuesta)  # sin problemas: el informe ofrece confirmar
+
     def test_sin_el_parametro_abre_matriculas(self):
         respuesta = self.client.get(reverse("administracion"))
         self.assertContains(respuesta, "tab: 'matriculas'")

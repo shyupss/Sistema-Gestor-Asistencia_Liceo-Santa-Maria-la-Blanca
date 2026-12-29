@@ -4,18 +4,26 @@ from django.db.models import Prefetch, Q
 from datetime import timedelta
 
 from academico.models import Matricula
+from alertas.queries.periodo_queries import periodo_actual
+from alertas.services.alcance_sesion import alcance_o_denegar
 from asistencia.constantes import ESTADO_ACEPTADA, ESTADO_PENDIENTE, ESTADO_RECHAZADA
 from asistencia.models import Justificaciones
 
 def pagina_justificaciones(request):
+    alcance = alcance_o_denegar(request)
     fecha_hoy = timezone.localdate()
     filtro_actual = request.GET.get('estado')
     busqueda = request.GET.get('q', '').strip()
     rango = request.GET.get('rango', 'Últimos 30 días')
     orden = request.GET.get('orden', 'Recientes primero')
 
+    # Solo las solicitudes de los alumnos que ve la sesión; los contadores salen de la misma base.
+    visibles = alcance.filtrar_por_alumno(
+        Justificaciones.objects.all(), periodo_actual(fecha_hoy), fecha_hoy,
+    )
+
     # Precarga matrículas y adjuntos para armar las tarjetas sin consultas por cada solicitud.
-    justificaciones = Justificaciones.objects.select_related(
+    justificaciones = visibles.select_related(
         'alumno', 'estado_solicitud'
     ).prefetch_related(
         Prefetch(
@@ -83,8 +91,8 @@ def pagina_justificaciones(request):
         "orden": orden,
         "mostrando": total,
         "total": total,
-        "pendientes_count": Justificaciones.objects.filter(estado_solicitud__nombre__iexact=ESTADO_PENDIENTE).count(),
-        "aceptadas_count": Justificaciones.objects.filter(estado_solicitud__nombre__iexact=ESTADO_ACEPTADA).count(),
-        "rechazadas_count": Justificaciones.objects.filter(estado_solicitud__nombre__iexact=ESTADO_RECHAZADA).count(),
+        "pendientes_count": visibles.filter(estado_solicitud__nombre__iexact=ESTADO_PENDIENTE).count(),
+        "aceptadas_count": visibles.filter(estado_solicitud__nombre__iexact=ESTADO_ACEPTADA).count(),
+        "rechazadas_count": visibles.filter(estado_solicitud__nombre__iexact=ESTADO_RECHAZADA).count(),
     }
     return render(request, "justificaciones/base.html", contexto)
