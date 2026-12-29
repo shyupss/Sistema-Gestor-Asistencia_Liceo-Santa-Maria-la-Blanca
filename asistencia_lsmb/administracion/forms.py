@@ -219,6 +219,15 @@ class FuncionarioForm(forms.ModelForm):
             "activo": "Funcionario activo",
         }
 
+    def clean_email(self):
+        email = self.cleaned_data["email"]
+        existentes = Funcionario.objects.filter(email__iexact=email)
+        if self.instance.pk is not None:
+            existentes = existentes.exclude(pk=self.instance.pk)
+        if existentes.exists():
+            raise forms.ValidationError("Ya existe un funcionario con este correo electrónico.")
+        return email
+
 
 class EliminarAlumnosForm(forms.Form):
     alumnos = forms.ModelMultipleChoiceField(

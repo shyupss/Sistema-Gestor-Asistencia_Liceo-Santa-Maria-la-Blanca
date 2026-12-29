@@ -94,6 +94,11 @@ class SinPermisoTests(TestCase):
         self.assertEqual(respuesta["Content-Type"], "text/plain; charset=utf-8")
         self.assertContains(respuesta, "No tienes permiso", status_code=403)
 
+    def test_navbar_oculta_administracion_sin_cargar_datos(self):
+        crear_funcionario_autenticado(self.client)
+        respuesta = self.client.get(reverse("monitoreo"))
+        self.assertNotContains(respuesta, f'href="{reverse("administracion")}"')
+
     def test_sin_sesion_redirige_al_login(self):
         respuesta = self.client.get(reverse("administracion"))
         self.assertEqual(respuesta.status_code, 302)
@@ -111,6 +116,10 @@ class ConPermisoTests(TestCase):
         for nombre, url in _urls(RUTAS):
             with self.subTest(ruta=nombre):
                 self.assertNotEqual(self.client.get(url).status_code, 403)
+
+    def test_navbar_muestra_administracion_con_cargar_datos(self):
+        respuesta = self.client.get(reverse("monitoreo"))
+        self.assertContains(respuesta, f'href="{reverse("administracion")}"')
 
 
 class PermisoRealTests(TestCase):

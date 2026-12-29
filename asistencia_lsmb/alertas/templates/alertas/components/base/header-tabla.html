@@ -1,10 +1,13 @@
+{% load permisos %}
 {% url 'alertas_configuracion' as configuracion %}
+{% puede_tener_permiso 'configurar_umbrales' as puede_configurar_umbrales %}
 
 <div class="space-y-3 p-2 md:p-3 lg:px-4 lg:py-3">
     <div class="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <!-- Filtro por nivel (pastillas) -->
         {% include 'alertas/components/base/filtro-niveles.html' %}
 
+        {% if puede_configurar_umbrales %}
         <a href="{{ configuracion }}"
             class="flex w-full items-center justify-center gap-2 rounded-lg bg-azul px-3 py-2.5 lg:ml-auto lg:w-auto lg:py-2
             text-sm font-semibold text-blanco shadow-sm transition-colors hover:bg-azul-oscuro"
@@ -12,6 +15,7 @@
             <i data-lucide="settings" class="h-4 w-4"></i>
             Configuración de alertas y umbrales
         </a>
+        {% endif %}
     </div>
 
     <form method="get" id="filtro-form"

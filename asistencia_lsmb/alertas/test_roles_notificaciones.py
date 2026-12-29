@@ -168,7 +168,18 @@ class EmailFuncionarioTests(TestCase):
             "email": "persona@liceo.cl", "activo": "on",
         })
         self.assertFalse(form.is_valid())
-        self.assertTrue(form.errors, "El formulario debería reportar un error de validación")
+        self.assertEqual(
+            form.errors["email"], ["Ya existe un funcionario con este correo electrónico."],
+        )
+        self.assertNotIn("__all__", form.errors)
+
+    def test_el_correo_actual_sigue_siendo_valido_al_editar(self):
+        existente = _funcionario(email="Persona@Liceo.cl", rut="11111111-1")
+        form = FuncionarioForm({
+            "cargo": existente.cargo_id, "rut": existente.rut, "nombre": existente.nombre,
+            "email": "persona@liceo.cl", "activo": "on",
+        }, instance=existente)
+        self.assertTrue(form.is_valid(), form.errors)
 
 
 class CuentaTests(TestCase):

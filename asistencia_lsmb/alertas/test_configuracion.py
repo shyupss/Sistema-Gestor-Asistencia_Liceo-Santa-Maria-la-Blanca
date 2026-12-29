@@ -939,6 +939,15 @@ class PaginaConfiguracionTests(VistaBase):
     def _get(self):
         return self.client.get(reverse("alertas_configuracion"))
 
+    def test_el_enlace_a_configuracion_en_alertas_exige_permiso(self):
+        self._quitar_permiso()
+        respuesta = self.client.get(reverse("alertas"))
+        self.assertNotContains(respuesta, f'href="{reverse("alertas_configuracion")}"')
+
+    def test_el_enlace_a_configuracion_en_alertas_se_muestra_con_permiso(self):
+        respuesta = self.client.get(reverse("alertas"))
+        self.assertContains(respuesta, f'href="{reverse("alertas_configuracion")}"')
+
     def test_con_permiso_muestra_la_configuracion_guardada(self):
         respuesta = self._get()
         self.assertEqual(respuesta.status_code, 200)
