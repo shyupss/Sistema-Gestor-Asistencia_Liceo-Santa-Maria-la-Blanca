@@ -3,6 +3,8 @@
 .env
 .env.server
 .env.entrega
+.env.liceo
+entrega_profesora/
 .vscode
 asistencia_lsmb/staticfiles/
 LOCAL_*.py
