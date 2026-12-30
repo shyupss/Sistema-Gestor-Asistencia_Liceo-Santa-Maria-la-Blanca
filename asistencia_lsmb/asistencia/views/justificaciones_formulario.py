@@ -1,7 +1,6 @@
 from django.contrib import messages
 from django.db import transaction
 from django.shortcuts import redirect, render
-from django.urls import reverse
 from django.http import Http404
 from django.utils import timezone
 from django.utils.dateparse import parse_date
@@ -12,6 +11,7 @@ from alertas.queries.periodo_queries import periodo_actual
 from alertas.services.alcance_sesion import alcance_o_denegar
 from asistencia.constantes import ESTADO_PENDIENTE
 from asistencia.models import Adjunto_Justificacion, Estados_Solicitud, Justificaciones
+from asistencia.views.navegacion import volver_seguro
 
 TIPOS_VALIDOS = { 'justificacion', 'retiro' }
 
@@ -28,12 +28,12 @@ def pagina_justificaciones_formulario(request):
     if tipo not in TIPOS_VALIDOS:
         raise Http404("Tipo de formulario no válido")
 
-    volver_url = request.GET.get('next') or reverse('justificaciones')
+    volver_url = volver_seguro(request, request.GET.get('next'))
     volver_label = volver_url.strip("/").split("/")[-1].lower() or "inicio" 
 
     if request.method == 'POST':
         tipo = request.POST.get('tipo')
-        volver_url = request.POST.get('next') or reverse('justificaciones')
+        volver_url = volver_seguro(request, request.POST.get('next'))
         busqueda = request.POST.get('busqueda_estudiante', '').strip()
         estudiante_id = request.POST.get('estudiante_id', '').strip()
         busqueda_estudiante = busqueda
@@ -109,11 +109,20 @@ def pagina_justificaciones_formulario(request):
                         archivo=archivo,
                         nombre_original=archivo.name,
                     )
-            messages.success(request, 'El registro se creó correctamente.')
+            # DEFINITIVO: aviso verde (toast) en la página a la que se vuelve.
+            sustantivo, participio = (
+                ('Justificación', 'registrada') if tipo == 'justificacion' else ('Retiro', 'registrado')
+            )
+            messages.success(
+                request,
+                f'{sustantivo} para el estudiante {estudiante.nombre} {participio} correctamente.',
+                extra_tags='toast',
+            )
             return redirect(volver_url)
 
+        # TEMPORAL (Fase 2 lo reemplaza): errores como avisos rojos mientras no existan los errores por campo.
         for error in errores:
-            messages.error(request, error)
+            messages.error(request, error, extra_tags='toast')
 
     estudiantes_disponibles = alumnos_visibles.prefetch_related(
         Prefetch(

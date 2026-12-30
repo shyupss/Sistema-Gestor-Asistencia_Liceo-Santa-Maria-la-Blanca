@@ -1,7 +1,6 @@
 from django.contrib import messages
 from django.db import transaction
 from django.shortcuts import get_object_or_404, redirect, render
-from django.urls import reverse
 from django.utils import timezone
 
 from babel.dates import format_datetime, format_date
@@ -13,6 +12,13 @@ from asistencia.models import Asistencia_Alumnos
 from asistencia.constantes import ESTADO_ACEPTADA, ESTADO_RECHAZADA
 from asistencia.services.asistencia_service import recalcular_estado_alumno
 from academico.models import PeriodoAcademico
+from asistencia.views.navegacion import volver_seguro
+
+# Texto del aviso según el tipo
+RESULTADO_AVISO = {
+    ESTADO_ACEPTADA: {'justificacion': 'aceptada', 'retiro': 'aceptado'},
+    ESTADO_RECHAZADA: {'justificacion': 'rechazada', 'retiro': 'rechazado'},
+}
 
 def pagina_justificaciones_ficha(request):
     alcance = alcance_o_denegar(request)
@@ -56,11 +62,17 @@ def pagina_justificaciones_ficha(request):
                     )
                     for periodo in periodos:
                         recalcular_estado_alumno(justificacion.alumno, periodo)
-            messages.success(request, f'La justificación fue {nombre_estado}.')
+            sustantivo = 'Justificación' if justificacion.tipo == 'justificacion' else 'Retiro'
+            resultado = RESULTADO_AVISO[nombre_estado][justificacion.tipo]
+            messages.success(
+                request,
+                f'{sustantivo} del estudiante {justificacion.alumno.nombre} {resultado}.',
+                extra_tags='toast',
+            )
         else:
-            messages.error(request, 'La acción solicitada no es válida.')
+            messages.error(request, 'La acción solicitada no es válida.', extra_tags='toast')
 
-        volver_url = request.POST.get('next') or reverse('justificaciones')
+        volver_url = volver_seguro(request, request.POST.get('next'))
         return redirect(volver_url)
 
     matricula = justificacion.alumno.matriculas.select_related('curso').order_by('-fecha_matricula').first()
@@ -82,7 +94,7 @@ def pagina_justificaciones_ficha(request):
         'estado': justificacion.estado_solicitud.nombre,
     })
 
-    volver_url = request.GET.get('next') or reverse('justificaciones')
+    volver_url = volver_seguro(request, request.GET.get('next'))
     volver_label = volver_url.strip("/").split("/")[-1].lower() or "inicio" 
 
     contexto = {

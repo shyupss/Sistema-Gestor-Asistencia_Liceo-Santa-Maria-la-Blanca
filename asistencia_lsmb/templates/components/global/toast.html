@@ -1,0 +1,135 @@
+{% comment %}
+Avisos tipo "toast".
+
+Muestra solo los mensajes de Django marcados con extra_tags='toast':
+    messages.success(request, 'Texto del aviso.', extra_tags='toast')
+Los demás (p. ej. los de Administración, que se pintan inline en su propia plantilla) no se tocan.
+
+Desktop (>= lg): esquina inferior derecha. Mobile: centrado, flotando sobre la navbar y su botón "+".
+Dura 5 s con una barra que se vacía; se pausa con el mouse encima o con el foco dentro; se cierra con la X.
+Aparece subiendo y sale bajando. Con prefers-reduced-motion solo hace fundido.
+Colores por nivel (literales, para que Tailwind los compile): success = verde, error = rojo, resto = azul.
+{% endcomment %}
+<style>
+    .toast-lsmb-zona {
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: calc(6.5rem + env(safe-area-inset-bottom, 0px));
+        z-index: 55; /* sobre header y navbars (z-50), bajo los modales (z-60 en adelante) */
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 0.5rem;
+        padding: 0 1rem;
+        pointer-events: none; /* la zona no tapa clics; cada aviso sí los recibe */
+    }
+    .toast-lsmb {
+        --toast-salida: calc(100% + 8rem);
+        width: 100%;
+        max-width: 24rem;
+        pointer-events: auto;
+        opacity: 0;
+        transform: translateY(var(--toast-salida));
+        /* Salida: baja y se desvanece. */
+        transition: transform 0.35s cubic-bezier(0.4, 0, 1, 1), opacity 0.35s ease-in;
+    }
+    .toast-lsmb.toast-lsmb--visible {
+        opacity: 1;
+        transform: translateY(0);
+        /* Entrada: sube. */
+        transition: transform 0.45s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.3s ease-out;
+    }
+    @media (min-width: 1024px) {
+        .toast-lsmb-zona {
+            left: auto;
+            right: 1.5rem;
+            bottom: 1.5rem;
+            align-items: flex-end;
+            padding: 0;
+        }
+        .toast-lsmb { --toast-salida: calc(100% + 2rem); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+        .toast-lsmb,
+        .toast-lsmb.toast-lsmb--visible {
+            transform: none;
+            transition: opacity 0.2s linear;
+        }
+    }
+</style>
+
+<script>
+    // Un aviso. Se define antes de que Alpine arranque (su script va con defer).
+    function toastAviso(duracion) {
+        return {
+            duracion: duracion || 5000,
+            restante: 100,       // % de la barra que queda
+            transcurrido: 0,     // ms contados (no avanza en pausa)
+            visible: false,
+            montado: true,
+            cerrando: false,
+            hover: false,
+            foco: false,
+            ultimo: 0,
+            raf: 0,
+
+            iniciar() {
+                void this.$root.offsetWidth; // fija el estado inicial para que la entrada se anime
+                requestAnimationFrame(() => { this.visible = true; });
+                // La cuenta regresiva parte cuando termina de subir.
+                setTimeout(() => {
+                    this.ultimo = performance.now();
+                    this.raf = requestAnimationFrame((t) => this.avanzar(t));
+                }, 350);
+            },
+            avanzar(ahora) {
+                // Tope de 100 ms por cuadro: una pestaña en segundo plano no gasta el tiempo del aviso.
+                const delta = Math.max(0, Math.min(ahora - this.ultimo, 100));
+                this.ultimo = ahora;
+                if (!this.hover && !this.foco) this.transcurrido += delta;
+                this.restante = Math.max(0, 100 - (this.transcurrido / this.duracion) * 100);
+                if (this.transcurrido >= this.duracion) { this.cerrar(); return; }
+                this.raf = requestAnimationFrame((t) => this.avanzar(t));
+            },
+            cerrar() {
+                if (this.cerrando) return;
+                this.cerrando = true;
+                cancelAnimationFrame(this.raf);
+                this.visible = false;
+                const raiz = this.$root;
+                setTimeout(() => { this.montado = false; raiz.remove(); }, 500);
+            },
+            // Solo el mouse pausa: en pantallas táctiles el "hover" queda pegado tras tocar.
+            entrar(e) { if (e.pointerType === 'mouse') this.hover = true; },
+            salir(e) { if (e.pointerType === 'mouse') this.hover = false; },
+        };
+    }
+</script>
+
+<div class="toast-lsmb-zona" aria-live="polite">
+    {% for message in messages %}{% if 'toast' in message.tags %}
+    <div x-data="toastAviso()" x-init="iniciar()" x-show="montado"
+         @pointerenter="entrar($event)" @pointerleave="salir($event)"
+         @focusin="foco = true" @focusout="foco = false"
+         :class="{ 'toast-lsmb--visible': visible }"
+         role="{% if message.level_tag == 'error' %}alert{% else %}status{% endif %}"
+         class="toast-lsmb overflow-hidden rounded-xl border shadow-lg {% if message.level_tag == 'success' %}bg-verde-fondo border-verde text-verde-oscuro{% elif message.level_tag == 'error' %}bg-rojo-fondo border-rojo text-rojo-oscuro{% else %}bg-azul-fondo border-azul text-azul-oscuro{% endif %}">
+        <div class="flex items-start gap-3 py-3 pl-4 pr-3">
+            <i data-lucide="{% if message.level_tag == 'success' %}check-circle{% elif message.level_tag == 'error' %}alert-circle{% else %}info{% endif %}"
+               class="mt-0.5 h-5 w-5 shrink-0 {% if message.level_tag == 'success' %}text-verde{% elif message.level_tag == 'error' %}text-rojo{% else %}text-azul{% endif %}"
+               aria-hidden="true"></i>
+            <p class="min-w-0 flex-1 text-sm font-medium leading-snug">{{ message }}</p>
+            <button type="button" @click="cerrar()" aria-label="Cerrar aviso"
+                    class="shrink-0 rounded p-1 transition-colors hover:bg-black/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-current">
+                <i data-lucide="x" class="h-4 w-4" aria-hidden="true"></i>
+            </button>
+        </div>
+        <!-- Barra de tiempo: pegada al borde inferior, se vacía de derecha a izquierda -->
+        <div class="h-1 w-full {% if message.level_tag == 'success' %}bg-verde-contraste{% elif message.level_tag == 'error' %}bg-rojo-contraste{% else %}bg-azul-contraste{% endif %}" aria-hidden="true">
+            <div class="h-full {% if message.level_tag == 'success' %}bg-verde{% elif message.level_tag == 'error' %}bg-rojo{% else %}bg-azul{% endif %}"
+                 style="width: 100%" :style="{ width: restante + '%' }"></div>
+        </div>
+    </div>
+    {% endif %}{% endfor %}
+</div>

@@ -147,7 +147,7 @@ def pagina_registrar_asistencia(request):
                             periodo=curso.periodo,
                         )
 
-                messages.success(request, "La asistencia fue guardada correctamente.")
+                messages.success(request, "La asistencia fue guardada correctamente.", extra_tags="toast")
                 query = urlencode({
                     "curso": curso.pk,
                     "fecha": fecha.isoformat(),
