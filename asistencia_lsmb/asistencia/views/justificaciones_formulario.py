@@ -104,24 +104,20 @@ def pagina_justificaciones_formulario(request):
                 'apoderado': estudiante.apoderados.first(),
             }
 
-        if tipo == 'retiro':
-            # Un retiro es solo del día de hoy. Los campos de fecha vienen bloqueados (y el navegador no envía los
-            # bloqueados), así que la fecha la fija el servidor y no se confía en nada de lo que llegue.
-            fecha_inicio = fecha_fin = fecha_hoy
-        else:
-            fecha_inicio, inicio_valido = _leer_fecha(request.POST.get('fecha_inicio'))
-            fecha_fin, fin_valido = _leer_fecha(request.POST.get('fecha_fin'))
-            if not inicio_valido:
-                errores['fecha_inicio'] = 'La fecha «Desde» no es válida.'
-            elif fecha_inicio is None:
-                errores['fecha_inicio'] = 'Indica la fecha «Desde».'
-            if not fin_valido:
-                errores['fecha_fin'] = 'La fecha «Hasta» no es válida.'
-            elif 'fecha_inicio' not in errores:
-                if fecha_fin is None:
-                    fecha_fin = fecha_inicio  # «Hasta» vacío: solo se justifica el día «Desde»
-                elif fecha_fin < fecha_inicio:
-                    errores['fecha_fin'] = 'La fecha «Hasta» no puede ser anterior a «Desde».'
+        # Justificación y retiro usan las mismas fechas: «Desde» obligatorio y «Hasta» opcional (vacío = solo el día «Desde»).
+        fecha_inicio, inicio_valido = _leer_fecha(request.POST.get('fecha_inicio'))
+        fecha_fin, fin_valido = _leer_fecha(request.POST.get('fecha_fin'))
+        if not inicio_valido:
+            errores['fecha_inicio'] = 'La fecha «Desde» no es válida.'
+        elif fecha_inicio is None:
+            errores['fecha_inicio'] = 'Indica la fecha «Desde».'
+        if not fin_valido:
+            errores['fecha_fin'] = 'La fecha «Hasta» no es válida.'
+        elif 'fecha_inicio' not in errores:
+            if fecha_fin is None:
+                fecha_fin = fecha_inicio
+            elif fecha_fin < fecha_inicio:
+                errores['fecha_fin'] = 'La fecha «Hasta» no puede ser anterior a «Desde».'
 
         largo_maximo = Justificaciones._meta.get_field('resumen').max_length
         if not resumen:
@@ -191,14 +187,11 @@ def pagina_justificaciones_formulario(request):
         'errores': errores,
         'errores_generales': errores_generales,
         'valores': valores,
-        'fecha_hoy': fecha_hoy,
         # Estado inicial del formulario para Alpine (la plantilla lo entrega con json_script).
         'datos_formulario': {
             'tipo': tipo,
             'desde': valores['fecha_inicio'],
             'hasta': valores['fecha_fin'],
-            'hoy': fecha_hoy.isoformat(),
-            'hoy_fmt': fecha_hoy.strftime('%d/%m/%Y'),
             'errores': errores,
             'generales': errores_generales,
             'adjuntos_perdidos': adjuntos_perdidos,

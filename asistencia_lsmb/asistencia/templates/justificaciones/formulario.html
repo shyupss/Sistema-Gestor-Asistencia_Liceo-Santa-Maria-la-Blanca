@@ -4,7 +4,7 @@
 
 {% block content %}
 
-{# Estado inicial del formulario (errores del servidor, valores, fecha de hoy): lo lee formularioRegistro() #}
+{# Estado inicial del formulario (errores del servidor y valores): lo lee formularioRegistro() #}
 {{ datos_formulario|json_script:"datos-formulario" }}
 <script>
     // Estado y validación del formulario. Se define antes de que Alpine arranque (su script va con defer).
@@ -21,12 +21,9 @@
             tipo: datos.tipo,
             desde: datos.desde,
             hasta: datos.hasta,
-            hoy: datos.hoy,
-            hoyFmt: datos.hoy_fmt,
             errores: datos.errores,
             generales: datos.generales,
             adjuntosPerdidos: datos.adjuntos_perdidos,
-            guardado: { desde: '', hasta: '' }, // fechas de la justificación mientras el retiro las tiene bloqueadas
             enviando: false,
 
             get nCampos() { return Object.keys(this.errores).length; },
@@ -41,23 +38,8 @@
             },
 
             init() {
-                this.guardado = { desde: this.desde, hasta: this.hasta };
-                if (this.tipo === 'retiro') this.desde = this.hasta = this.hoy;
-                this.$watch('tipo', (nuevo) => this.alCambiarTipo(nuevo));
                 // Si el servidor devolvió el formulario con errores, el banner recibe el foco (y se ve).
                 if (this.hayErrores) this.$nextTick(() => this.$refs.banner.focus());
-            },
-            // Retiro: solo hoy, fechas bloqueadas. Al volver a justificación se recuperan las que había escrito.
-            alCambiarTipo(nuevo) {
-                if (nuevo === 'retiro') {
-                    this.guardado = { desde: this.desde, hasta: this.hasta };
-                    this.desde = this.hasta = this.hoy;
-                    this.limpiar('fecha_inicio');
-                    this.limpiar('fecha_fin');
-                } else {
-                    this.desde = this.guardado.desde;
-                    this.hasta = this.guardado.hasta;
-                }
             },
             limpiar(campo) {
                 if (campo in this.errores) {
@@ -69,10 +51,8 @@
                 if (this.enviando) { evento.preventDefault(); return; } // segundo clic mientras se guarda
                 const errores = {};
                 if (!this.$refs.estudianteId.value.trim()) errores.estudiante = 'Selecciona un estudiante de la lista.';
-                if (this.tipo !== 'retiro') { // en un retiro las fechas las fija el servidor
-                    if (!this.desde) errores.fecha_inicio = 'Indica la fecha «Desde».';
-                    else if (this.hasta && this.hasta < this.desde) errores.fecha_fin = 'La fecha «Hasta» no puede ser anterior a «Desde».';
-                }
+                if (!this.desde) errores.fecha_inicio = 'Indica la fecha «Desde».';
+                else if (this.hasta && this.hasta < this.desde) errores.fecha_fin = 'La fecha «Hasta» no puede ser anterior a «Desde».';
                 if (!this.$refs.resumen.value.trim()) errores.resumen = 'Escribe un resumen breve.';
                 this.errores = errores;
                 this.generales = [];
@@ -250,10 +230,10 @@
                         </div>
                     </div>
 
-                    <!-- Fechas: en una justificación es un periodo; en un retiro, solo hoy (bloqueado) -->
+                    <!-- Fechas (justificación y retiro): «Desde» obligatorio, «Hasta» opcional -->
                     <div>
                         <label class="mb-1.5 block text-sm font-medium text-negro-texto"
-                            x-text="tipo === 'retiro' ? 'Fecha del retiro' : 'Periodo a justificar'">{% if tipo == 'retiro' %}Fecha del retiro{% else %}Periodo a justificar{% endif %}</label>
+                            x-text="tipo === 'retiro' ? 'Periodo del retiro' : 'Periodo a justificar'">{% if tipo == 'retiro' %}Periodo del retiro{% else %}Periodo a justificar{% endif %}</label>
 
                         <div class="grid grid-cols-2 gap-3">
                             <!-- Desde -->
@@ -261,16 +241,12 @@
                                 <label for="fecha_inicio" class="mb-1 flex flex-row items-center gap-1 text-xs font-medium text-gris-texto">
                                     <i data-lucide="calendar-days" class="pointer-events-none h-3 w-3 text-gris-texto"></i>
                                     Desde
-                                    <span x-show="tipo !== 'retiro'" class="text-rojo ml-0.5" aria-hidden="true" title="Campo obligatorio">*</span>
-                                    <span x-show="tipo === 'retiro'" x-cloak class="inline-flex" title="Bloqueado: el retiro es solo de hoy">
-                                        <i data-lucide="lock" class="pointer-events-none h-3 w-3 text-gris-texto"></i>
-                                    </span>
+                                    <span class="text-rojo ml-0.5" aria-hidden="true" title="Campo obligatorio">*</span>
                                 </label>
                                 <input type="date" id="fecha_inicio" name="fecha_inicio" required
-                                    x-model="desde" :disabled="tipo === 'retiro'"
+                                    x-model="desde"
                                     @input="limpiar('fecha_inicio'); limpiar('fecha_fin')"
-                                    class="w-full rounded-lg border py-2.5 px-3 text-sm text-negro-texto focus:outline-none focus:ring-1
-                                    disabled:cursor-not-allowed disabled:bg-blanco-fondo disabled:text-gris-texto"
+                                    class="w-full rounded-lg border py-2.5 px-3 text-sm text-negro-texto focus:outline-none focus:ring-1"
                                     :class="errores.fecha_inicio ? 'border-rojo bg-rojo-claro focus:border-rojo focus:ring-rojo' : 'border-gris-texto focus:border-azul focus:ring-azul'"
                                     :aria-invalid="errores.fecha_inicio ? 'true' : 'false'" aria-describedby="error_fecha_inicio"
                                 >
@@ -285,15 +261,11 @@
                                 <label for="fecha_fin" class="mb-1 flex flex-row items-center gap-1 text-xs font-medium text-gris-texto">
                                     <i data-lucide="calendar-days" class="pointer-events-none h-3 w-3 text-gris-texto"></i>
                                     Hasta
-                                    <span x-show="tipo === 'retiro'" x-cloak class="inline-flex" title="Bloqueado: el retiro es solo de hoy">
-                                        <i data-lucide="lock" class="pointer-events-none h-3 w-3 text-gris-texto"></i>
-                                    </span>
                                 </label>
                                 <input type="date" id="fecha_fin" name="fecha_fin"
-                                    x-model="hasta" :min="desde" :disabled="tipo === 'retiro'"
+                                    x-model="hasta" :min="desde"
                                     @input="limpiar('fecha_fin')"
-                                    class="w-full rounded-lg border py-2.5 px-3 text-sm text-negro-texto focus:outline-none focus:ring-1
-                                    disabled:cursor-not-allowed disabled:bg-blanco-fondo disabled:text-gris-texto"
+                                    class="w-full rounded-lg border py-2.5 px-3 text-sm text-negro-texto focus:outline-none focus:ring-1"
                                     :class="errores.fecha_fin ? 'border-rojo bg-rojo-claro focus:border-rojo focus:ring-rojo' : 'border-gris-texto focus:border-azul focus:ring-azul'"
                                     :aria-invalid="errores.fecha_fin ? 'true' : 'false'" aria-describedby="error_fecha_fin"
                                 >
@@ -304,15 +276,8 @@
                             </div>
                         </div>
 
-                        <p x-show="tipo !== 'retiro'" x-cloak class="mt-2 text-xs text-gris-texto">
-                            Si dejas «Hasta» vacío, se justifica solo el día «Desde».
-                        </p>
-                        <div x-show="tipo === 'retiro'" x-cloak
-                            class="mt-3 flex items-center gap-2 rounded-lg bg-azul-fondo px-3 py-2 text-xs text-azul-oscuro"
-                        >
-                            <i data-lucide="info" class="h-4 w-4 shrink-0"></i>
-                            <p>El retiro se registra con la fecha de hoy, <span class="font-semibold" x-text="hoyFmt"></span>.</p>
-                        </div>
+                        <p class="mt-2 text-xs text-gris-texto"
+                            x-text="tipo === 'retiro' ? 'Si dejas «Hasta» vacío, el retiro se registra solo el día «Desde».' : 'Si dejas «Hasta» vacío, se justifica solo el día «Desde».'">{% if tipo == 'retiro' %}Si dejas «Hasta» vacío, el retiro se registra solo el día «Desde».{% else %}Si dejas «Hasta» vacío, se justifica solo el día «Desde».{% endif %}</p>
                     </div>
                 </div>
 
