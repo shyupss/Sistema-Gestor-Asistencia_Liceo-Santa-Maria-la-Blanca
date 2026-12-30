@@ -16,6 +16,7 @@ from django.utils import timezone
 
 from academico.models import Matricula, PeriodoAcademico
 from academico.test_alcance_vistas import BaseVistasConAlcance
+from alertas.services import ver_como
 from alertas.models import Alerta, Estado, EstadoAlumno, HistorialEstadoAlumno, Permiso, RolPermiso
 from asistencia.models import (
     Adjunto_Justificacion,
@@ -260,6 +261,20 @@ class ReportesTests(BaseModulos):
         self.assertEqual(historial(self.jefe_b), {self.reporte_b.pk})
         self.assertEqual(historial(self.sin_curso), set())
         self.assertEqual(historial(self.todos), {self.reporte_ab.pk})
+
+    def test_ver_como_muestra_los_reportes_propios_dentro_de_los_cursos_simulados(self):
+        permiso, _ = Permiso.objects.get_or_create(codigo="ver_como_otro_rol", defaults={"nombre": "Ver como"})
+        RolPermiso.objects.create(rol=self.todos.cuenta.rol, permiso=permiso)
+        propio = self.reporte(self.curso_a, generado_por=self.todos)
+        cliente = self.cliente(self.todos)
+        sesion = cliente.session
+        sesion[ver_como.CLAVE_SESION] = {"rol_id": self.jefe_a.cuenta.rol_id, "cursos": [self.curso_a.pk]}
+        sesion.save()
+        respuesta = cliente.get(reverse("reportes"))
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual({r.pk for r in respuesta.context["reportes_generados"]}, {propio.pk})
+        self.assertEqual(cliente.get(propio.archivo.url).status_code, 200)
+        self.assertEqual(cliente.get(self.reporte_ab.archivo.url).status_code, 404)
 
 
 class ArchivosTests(BaseModulos):

@@ -103,6 +103,7 @@ class VistaPreviaReportesTests(TestCase):
                 tipo="planilla",
                 periodo=self.periodo,
                 semestre="3",
+                generado_por=self.sesion,
             )
             for numero in range(12)
         ])
@@ -135,6 +136,7 @@ class VistaPreviaReportesTests(TestCase):
                     tipo="planilla",
                     periodo=self.periodo,
                     semestre="3",
+                    generado_por=self.sesion,
                     estado="completado",
                     creado_en=(
                         datetime.datetime.now(datetime.timezone.utc)
@@ -148,6 +150,7 @@ class VistaPreviaReportesTests(TestCase):
                     tipo="planilla",
                     periodo=self.periodo,
                     semestre="3",
+                    generado_por=self.sesion,
                     estado="completado",
                     archivo=SimpleUploadedFile("reciente.xlsx", b"contenido"),
                 )

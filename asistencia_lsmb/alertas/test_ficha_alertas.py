@@ -392,7 +392,7 @@ class FichaDelCursoTests(FichaBase):
         FuncionarioCurso.objects.create(funcionario=otro, curso=self.otro_curso)
         autenticar_funcionario(self.client, otro)
         respuesta = self.client.get(reverse("perfil_curso", args=[self.curso.pk]), {"tab": "alertas"})
-        self.assertEqual(respuesta.status_code, 404)
+        self.assertRedirects(respuesta, reverse("cursos"))
 
     def test_curso_sin_alertas_muestra_el_texto_vacio(self):
         FuncionarioCurso.objects.create(funcionario=self.revisor, curso=self.otro_curso)
