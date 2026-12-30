@@ -73,9 +73,10 @@ class BaseModulos(BaseVistasConAlcance):
         # 1°A asistió y 2°B faltó: el porcentaje delata de qué cursos salió el cálculo.
         self.solicitud_propia, self.adjunto_propio = self.datos(self.propio, self.curso_a, self.jefe_a, self.presente)
         self.solicitud_ajena, self.adjunto_ajeno = self.datos(self.ajeno, self.curso_b, self.jefe_b, self.ausente)
-        self.reporte_a = self.reporte(self.curso_a)
-        self.reporte_b = self.reporte(self.curso_b)
-        self.reporte_ab = self.reporte(self.curso_a, self.curso_b)
+        self.reporte_a = self.reporte(self.curso_a, generado_por=self.jefe_a)
+        self.reporte_b = self.reporte(self.curso_b, generado_por=self.jefe_b)
+        self.reporte_ab = self.reporte(
+            self.curso_a, self.curso_b, generado_por=self.todos)
 
     def datos(self, alumno, curso, funcionario, tipo):
         paso = Paso_Lista.objects.create(curso=curso, funcionario=funcionario, fecha=HOY)
@@ -92,10 +93,10 @@ class BaseModulos(BaseVistasConAlcance):
         adjunto.archivo.save("certificado.pdf", ContentFile(b"%PDF " + alumno.nombre.encode()))
         return solicitud, adjunto
 
-    def reporte(self, *cursos):
+    def reporte(self, *cursos, generado_por=None):
         reporte = ReporteGenerado(
             nombre="Reporte", tipo="planilla", periodo=self.periodo, semestre="3", estado="completado",
-            cursos_ids=[curso.pk for curso in cursos],
+            cursos_ids=[curso.pk for curso in cursos], generado_por=generado_por,
         )
         reporte.archivo.save("reporte.xlsx", ContentFile(b"xlsx"))
         return reporte
@@ -258,8 +259,7 @@ class ReportesTests(BaseModulos):
         self.assertEqual(historial(self.jefe_a), {self.reporte_a.pk})
         self.assertEqual(historial(self.jefe_b), {self.reporte_b.pk})
         self.assertEqual(historial(self.sin_curso), set())
-        self.assertEqual(
-            historial(self.todos), {self.reporte_a.pk, self.reporte_b.pk, self.reporte_ab.pk, sin_detalle.pk})
+        self.assertEqual(historial(self.todos), {self.reporte_ab.pk})
 
 
 class ArchivosTests(BaseModulos):
@@ -275,6 +275,7 @@ class ArchivosTests(BaseModulos):
         self.assertEqual(self.status(self.jefe_a, self.reporte_a.archivo), 200)
         self.assertEqual(self.status(self.jefe_a, self.reporte_b.archivo), 404)
         self.assertEqual(self.status(self.jefe_a, self.reporte_ab.archivo), 404)
+        self.assertEqual(self.status(self.todos, self.reporte_a.archivo), 404)
         self.assertEqual(self.status(self.todos, self.reporte_ab.archivo), 200)
 
     def test_sin_sesion_redirige_al_login(self):

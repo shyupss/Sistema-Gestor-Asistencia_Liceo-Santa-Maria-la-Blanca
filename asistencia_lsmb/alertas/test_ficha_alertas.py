@@ -250,12 +250,13 @@ class FichaEnLaPaginaTests(FichaBase):
         self.assertNotContains(respuesta, BOTON)
         self.assertNotContains(respuesta, SCRIPT)
 
-    def test_la_ficha_de_un_alumno_fuera_de_alcance_responde_404(self):
+    def test_la_ficha_de_un_alumno_fuera_de_alcance_redirige_con_mensaje(self):
         otro = self._funcionario(2, self.rol_seleccionados)
         FuncionarioCurso.objects.create(funcionario=otro, curso=self.otro_curso)
         autenticar_funcionario(self.client, otro)
-        respuesta = self.client.get(reverse("perfil_alumno", args=[self.alumno.pk]), {"tab": "alertas"})
-        self.assertEqual(respuesta.status_code, 404)
+        respuesta = self.client.get(reverse("perfil_alumno", args=[self.alumno.pk]), {"tab": "alertas"}, follow=True)
+        self.assertRedirects(respuesta, reverse("alumnos"))
+        self.assertContains(respuesta, "No tienes acceso a la ficha de este alumno.")
 
     def test_alerta_cerrada_muestra_el_motivo_sin_boton_ni_pendiente(self):
         self._cerrar(motivo="recuperado")
