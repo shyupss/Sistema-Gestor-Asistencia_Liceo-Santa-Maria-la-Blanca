@@ -5,10 +5,10 @@ from reportes.models import ReporteGenerado
 def reportes_visibles(alcance, periodos):
     """QuerySet del historial que ve la sesión.
 
-    Con alcance "todos", el historial completo. Si no, solo los reportes en que TODOS los cursos incluidos están en su
-    alcance: el archivo trae los datos de cada curso, así que bastaría uno ajeno para filtrar alumnos de otro curso.
+    Solo incluye los reportes generados por la sesión. Además, el archivo trae datos de cada curso, así que todos los
+    cursos incluidos deben estar dentro del alcance de la sesión.
     """
-    reportes = ReporteGenerado.objects.all()
+    reportes = ReporteGenerado.objects.filter(generado_por=alcance.funcionario)
     if alcance.ve_todos():
         return reportes
     visibles = set()

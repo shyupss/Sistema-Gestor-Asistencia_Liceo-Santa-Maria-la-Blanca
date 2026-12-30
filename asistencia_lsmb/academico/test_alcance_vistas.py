@@ -1,11 +1,11 @@
 """Alcance por curso en Estudiantes, Cursos y sus fichas: cada sesión ve y abre solo lo de su alcance.
 
 Un profesor jefe ve únicamente los cursos que dirige (o tiene asignados). Fuera de su alcance las listas no incluyen
-a nadie y las fichas responden 404, igual que si no existieran. El rol «todos» sigue viendo todo.
+a nadie; los perfiles vuelven al listado correspondiente con un aviso. El rol «todos» sigue viendo todo.
 """
 import datetime
 
-from django.test import Client, TestCase
+from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
@@ -15,8 +15,13 @@ from alertas.services import ver_como
 from inicio.test_utils import autenticar_funcionario
 
 HOY = timezone.localdate()
+STORAGES_SIN_MANIFIESTO = {
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
+}
 
 
+@override_settings(STORAGES=STORAGES_SIN_MANIFIESTO)
 class BaseVistasConAlcance(TestCase):
     def setUp(self):
         self.periodo = PeriodoAcademico.objects.create(
@@ -168,15 +173,21 @@ class FichaDeCursoConAlcanceTests(BaseVistasConAlcance):
 
     def test_el_jefe_abre_su_curso_y_no_el_ajeno(self):
         self.assertEqual(self.status(self.jefe_a, self.curso_a), 200)
-        self.assertEqual(self.status(self.jefe_a, self.curso_b), 404)
-        self.assertEqual(self.status(self.jefe_a, self.curso_c), 404)
+        self.assertEqual(self.status(self.jefe_a, self.curso_b), 302)
+        self.assertEqual(self.status(self.jefe_a, self.curso_c), 302)
+
+    def test_curso_ajeno_redirige_al_listado_con_mensaje(self):
+        ruta = reverse("perfil_curso", args=[self.curso_b.pk])
+        respuesta = self.cliente(self.jefe_a).get(ruta, follow=True)
+        self.assertRedirects(respuesta, reverse("cursos"))
+        self.assertContains(respuesta, "No tienes acceso a este curso.")
 
     def test_curso_asignado(self):
         self.assertEqual(self.status(self.asignado_b, self.curso_b), 200)
-        self.assertEqual(self.status(self.asignado_b, self.curso_a), 404)
+        self.assertEqual(self.status(self.asignado_b, self.curso_a), 302)
 
     def test_sin_cursos_no_abre_ninguno(self):
-        self.assertEqual(self.status(self.sin_curso, self.curso_a), 404)
+        self.assertEqual(self.status(self.sin_curso, self.curso_a), 302)
 
     def test_el_rol_todos_abre_cualquiera(self):
         for curso in (self.curso_a, self.curso_b, self.curso_c):
@@ -186,9 +197,9 @@ class FichaDeCursoConAlcanceTests(BaseVistasConAlcance):
         cliente = self.cliente(self.jefe_a)
         for tab in ("informacion", "asistencia", "justificaciones", "alertas", "historial", "estudiantes"):
             with self.subTest(tab=tab):
-                self.assertEqual(cliente.get(reverse("perfil_curso", args=[self.curso_b.pk]), {"tab": tab}).status_code, 404)
+                self.assertEqual(cliente.get(reverse("perfil_curso", args=[self.curso_b.pk]), {"tab": tab}).status_code, 302)
 
-    def test_un_curso_inexistente_responde_404_igual_que_uno_ajeno(self):
+    def test_un_curso_inexistente_conserva_el_404(self):
         self.assertEqual(self.cliente(self.jefe_a).get(reverse("perfil_curso", args=[999999])).status_code, 404)
 
 
@@ -198,18 +209,28 @@ class FichaDeAlumnoConAlcanceTests(BaseVistasConAlcance):
 
     def test_el_jefe_abre_a_sus_alumnos_y_no_a_los_ajenos(self):
         self.assertEqual(self.status(self.jefe_a, self.propio), 200)
-        self.assertEqual(self.status(self.jefe_a, self.ajeno), 404)
+        self.assertEqual(self.status(self.jefe_a, self.ajeno), 302)
+
+    def test_alumno_ajeno_redirige_al_listado_con_mensaje(self):
+        ruta = reverse("perfil_alumno", args=[self.ajeno.pk])
+        respuesta = self.cliente(self.jefe_a).get(ruta, follow=True)
+        self.assertRedirects(respuesta, reverse("alumnos"))
+        self.assertContains(respuesta, "No tienes acceso a la ficha de este alumno.")
+
+    def test_alumno_inexistente_conserva_el_404(self):
+        respuesta = self.cliente(self.jefe_a).get(reverse("perfil_alumno", args=[999999]))
+        self.assertEqual(respuesta.status_code, 404)
 
     def test_el_alumno_que_dejo_el_curso_se_abre_igual_que_en_alertas(self):
         self.assertEqual(self.status(self.jefe_a, self.retirado), 200)
 
     def test_el_alumno_trasladado_solo_lo_abre_su_curso_actual(self):
-        self.assertEqual(self.status(self.jefe_a, self.trasladado), 404)
+        self.assertEqual(self.status(self.jefe_a, self.trasladado), 302)
         self.assertEqual(self.status(self.jefe_b, self.trasladado), 200)
 
     def test_sin_matricula_no_lo_abre_un_profesor(self):
-        self.assertEqual(self.status(self.jefe_a, self.sin_matricula), 404)
-        self.assertEqual(self.status(self.sin_curso, self.propio), 404)
+        self.assertEqual(self.status(self.jefe_a, self.sin_matricula), 302)
+        self.assertEqual(self.status(self.sin_curso, self.propio), 302)
 
     def test_el_rol_todos_abre_a_cualquiera(self):
         for alumno in (self.propio, self.ajeno, self.trasladado):
@@ -219,7 +240,7 @@ class FichaDeAlumnoConAlcanceTests(BaseVistasConAlcance):
         cliente = self.cliente(self.jefe_a)
         for tab in ("informacion", "asistencia", "justificaciones", "alertas", "historial"):
             with self.subTest(tab=tab):
-                self.assertEqual(cliente.get(reverse("perfil_alumno", args=[self.ajeno.pk]), {"tab": tab}).status_code, 404)
+                self.assertEqual(cliente.get(reverse("perfil_alumno", args=[self.ajeno.pk]), {"tab": tab}).status_code, 302)
 
 
 class VerComoConAlcanceTests(BaseVistasConAlcance):
@@ -245,7 +266,7 @@ class VerComoConAlcanceTests(BaseVistasConAlcance):
         self.assertIn("Zeta Propio", html)
         self.assertNotIn("Omega Ajeno", html)
         self.assertEqual(cliente.get(reverse("perfil_curso", args=[self.curso_a.pk])).status_code, 200)
-        self.assertEqual(cliente.get(reverse("perfil_curso", args=[self.curso_b.pk])).status_code, 404)
-        self.assertEqual(cliente.get(reverse("perfil_alumno", args=[self.ajeno.pk])).status_code, 404)
+        self.assertEqual(cliente.get(reverse("perfil_curso", args=[self.curso_b.pk])).status_code, 302)
+        self.assertEqual(cliente.get(reverse("perfil_alumno", args=[self.ajeno.pk])).status_code, 302)
         respuesta = cliente.get(reverse("cursos"))
         self.assertEqual({curso.pk for curso in respuesta.context["page_obj"]}, {self.curso_a.pk})

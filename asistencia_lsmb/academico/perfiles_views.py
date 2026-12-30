@@ -1,8 +1,10 @@
+from django.contrib import messages
 from django.core.paginator import Paginator
 from django.db.models import Count, Exists, F, OuterRef, Q
 from django.core.paginator import Paginator
+from django.http import Http404
 from django.urls import reverse
-from django.shortcuts import get_object_or_404, render
+from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from datetime import date, timedelta
 
@@ -137,7 +139,11 @@ def perfil_curso(request, curso_id):
         Curso.objects.select_related("periodo", "profesor_jefe"),
         pk=curso_id,
     )
-    alcance.exigir_curso(curso)
+    try:
+        alcance.exigir_curso(curso)
+    except Http404:
+        messages.error(request, "No tienes acceso a este curso.")
+        return redirect("cursos")
     matriculas = list(obtener_alumnos_curso(curso, fecha_hoy))
     matriculas_paginadas = Paginator(matriculas, 20).get_page(
         request.GET.get("estudiantes_page")
@@ -491,7 +497,11 @@ def perfil_alumno(request, alumno_id):
         tab = "informacion"
 
     alumno = get_object_or_404(Alumno, pk=alumno_id)
-    alcance.exigir_alumno(alumno, periodo_actual(fecha_hoy), fecha_hoy)
+    try:
+        alcance.exigir_alumno(alumno, periodo_actual(fecha_hoy), fecha_hoy)
+    except Http404:
+        messages.error(request, "No tienes acceso a la ficha de este alumno.")
+        return redirect("alumnos")
     matricula = (
         Matricula.objects.filter(alumno=alumno, periodo__anio=fecha_hoy.year)
         .filter(Q(fecha_termino__isnull=True) | Q(fecha_termino__gt=fecha_hoy))
