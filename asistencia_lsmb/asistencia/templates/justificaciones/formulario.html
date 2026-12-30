@@ -4,6 +4,97 @@
 
 {% block content %}
 
+{# Estado inicial del formulario (errores del servidor, valores, fecha de hoy): lo lee formularioRegistro() #}
+{{ datos_formulario|json_script:"datos-formulario" }}
+<script>
+    // Estado y validación del formulario. Se define antes de que Alpine arranque (su script va con defer).
+    function formularioRegistro() {
+        const datos = JSON.parse(document.getElementById('datos-formulario').textContent);
+        // Orden en que aparecen los campos en pantalla -> id del elemento al que se le da el foco.
+        const CAMPOS = [
+            ['estudiante', 'buscador_estudiante'],
+            ['fecha_inicio', 'fecha_inicio'],
+            ['fecha_fin', 'fecha_fin'],
+            ['resumen', 'id_resumen'],
+        ];
+        return {
+            tipo: datos.tipo,
+            desde: datos.desde,
+            hasta: datos.hasta,
+            hoy: datos.hoy,
+            hoyFmt: datos.hoy_fmt,
+            errores: datos.errores,
+            generales: datos.generales,
+            adjuntosPerdidos: datos.adjuntos_perdidos,
+            guardado: { desde: '', hasta: '' }, // fechas de la justificación mientras el retiro las tiene bloqueadas
+            enviando: false,
+
+            get nCampos() { return Object.keys(this.errores).length; },
+            get hayErrores() { return this.nCampos > 0 || this.generales.length > 0; },
+            get textoBanner() {
+                return this.nCampos === 1 ? 'Revisa el campo marcado en rojo.' : `Revisa los ${this.nCampos} campos marcados en rojo.`;
+            },
+            get textoAdjuntos() {
+                return this.adjuntosPerdidos === 1
+                    ? 'Vuelve a seleccionar el archivo adjunto: el navegador no puede conservarlo.'
+                    : `Vuelve a seleccionar los ${this.adjuntosPerdidos} archivos adjuntos: el navegador no puede conservarlos.`;
+            },
+
+            init() {
+                this.guardado = { desde: this.desde, hasta: this.hasta };
+                if (this.tipo === 'retiro') this.desde = this.hasta = this.hoy;
+                this.$watch('tipo', (nuevo) => this.alCambiarTipo(nuevo));
+                // Si el servidor devolvió el formulario con errores, el banner recibe el foco (y se ve).
+                if (this.hayErrores) this.$nextTick(() => this.$refs.banner.focus());
+            },
+            // Retiro: solo hoy, fechas bloqueadas. Al volver a justificación se recuperan las que había escrito.
+            alCambiarTipo(nuevo) {
+                if (nuevo === 'retiro') {
+                    this.guardado = { desde: this.desde, hasta: this.hasta };
+                    this.desde = this.hasta = this.hoy;
+                    this.limpiar('fecha_inicio');
+                    this.limpiar('fecha_fin');
+                } else {
+                    this.desde = this.guardado.desde;
+                    this.hasta = this.guardado.hasta;
+                }
+            },
+            limpiar(campo) {
+                if (campo in this.errores) {
+                    const { [campo]: _, ...resto } = this.errores;
+                    this.errores = resto;
+                }
+            },
+            validar(evento) {
+                if (this.enviando) { evento.preventDefault(); return; } // segundo clic mientras se guarda
+                const errores = {};
+                if (!this.$refs.estudianteId.value.trim()) errores.estudiante = 'Selecciona un estudiante de la lista.';
+                if (this.tipo !== 'retiro') { // en un retiro las fechas las fija el servidor
+                    if (!this.desde) errores.fecha_inicio = 'Indica la fecha «Desde».';
+                    else if (this.hasta && this.hasta < this.desde) errores.fecha_fin = 'La fecha «Hasta» no puede ser anterior a «Desde».';
+                }
+                if (!this.$refs.resumen.value.trim()) errores.resumen = 'Escribe un resumen breve.';
+                this.errores = errores;
+                this.generales = [];
+                if (Object.keys(errores).length > 0) {
+                    evento.preventDefault();
+                    this.$nextTick(() => this.enfocarPrimerError());
+                    return;
+                }
+                this.enviando = true;
+            },
+            enfocarPrimerError() {
+                const primero = CAMPOS.find(([campo]) => this.errores[campo]);
+                const elemento = primero && document.getElementById(primero[1]);
+                if (!elemento) return;
+                const reducido = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+                elemento.scrollIntoView({ block: 'center', behavior: reducido ? 'auto' : 'smooth' });
+                elemento.focus({ preventScroll: true });
+            },
+        };
+    }
+</script>
+
 <!-- Contenedor principal del contenido -->
 <section class="mx-auto md:max-w-[90%] px-4 py-5 sm:px-6 sm:py-8">
 
@@ -12,7 +103,8 @@
 
     <!-- Contenido -->
     <div class="rounded-lg bg-blanco-tarjeta p-4 border border-gris-claro shadow-sm md:p-8"
-        x-data="{ tipo: '{{ tipo }}', estudianteSeleccionado: '{{ estudiante_id }}' }"
+        x-data="formularioRegistro()"
+        @pageshow.window="if ($event.persisted) enviando = false"
     >
 
         <div class="flex justify-between">
@@ -28,12 +120,30 @@
             </p>
         </div>
         
-        <form method="post" enctype="multipart/form-data">
+        <form method="post" enctype="multipart/form-data" novalidate
+            @submit="validar($event)" @estudiante-cambio="limpiar('estudiante')">
             {% csrf_token %} 
 
             <input type="hidden" name="tipo" x-model="tipo">
             <input type="hidden" name="next" value="{{ volver_url }}">
-            
+
+            <!-- Resumen de errores: aparece al intentar guardar con datos faltantes o si el servidor rechazó el registro -->
+            <div x-show="hayErrores" x-cloak x-ref="banner" tabindex="-1" role="alert"
+                class="mb-6 flex items-start gap-3 rounded-lg bg-rojo-fondo p-3 border border-rojo-oscuro/20 text-rojo-oscuro focus:outline-none"
+            >
+                <i data-lucide="alert-circle" class="h-5 w-5 shrink-0 mt-0.5"></i>
+                <div class="text-sm">
+                    <p class="font-medium">No se pudo guardar el registro</p>
+                    <p class="mt-0.5 text-xs" x-show="nCampos > 0" x-text="textoBanner"></p>
+                    <ul class="mt-1 list-disc space-y-0.5 pl-4 text-xs" x-show="generales.length > 0">
+                        <template x-for="mensaje in generales" :key="mensaje">
+                            <li x-text="mensaje"></li>
+                        </template>
+                    </ul>
+                    <p class="mt-1 text-xs" x-show="adjuntosPerdidos > 0" x-text="textoAdjuntos"></p>
+                </div>
+            </div>
+
             <div class="grid grid-cols-1 gap-8 lg:grid-cols-2 lg:divide-x lg:divide-gris-claro">
                 <!-- Columna izquierda desktop -->
                 <div class="space-y-5 lg:pr-8">
@@ -49,11 +159,13 @@
                             </span>
                             <input type="search" id="buscador_estudiante" value="{{ busqueda_estudiante }}" autocomplete="off"
                                 placeholder="Buscar estudiante por nombre o curso"
-                                class="w-full rounded-lg border border-gris-iconos py-2.5 pl-9 pr-3 text-sm text-negro-texto
-                                placeholder:text-gris-iconos focus:border-azul focus:outline-none focus:ring-1 focus:ring-azul"
+                                class="w-full rounded-lg border py-2.5 pl-9 pr-3 text-sm text-negro-texto
+                                placeholder:text-gris-iconos focus:outline-none focus:ring-1"
+                                :class="errores.estudiante ? 'border-rojo bg-rojo-claro focus:border-rojo focus:ring-rojo' : 'border-gris-iconos focus:border-azul focus:ring-azul'"
+                                :aria-invalid="errores.estudiante ? 'true' : 'false'" aria-describedby="error_estudiante"
                             >
                             <input type="hidden" name="busqueda_estudiante" id="id_estudiante" value="{{ busqueda_estudiante }}">
-                            <input type="hidden" name="estudiante_id" id="id_estudiante_id" value="{{ estudiante_id }}" required>
+                            <input type="hidden" name="estudiante_id" id="id_estudiante_id" value="{{ estudiante_id }}" x-ref="estudianteId">
                             <div id="selector_estudiante"
                                 class="absolute left-0 right-0 top-full z-20 mt-1 hidden max-h-60 overflow-y-auto rounded-lg border border-gris-claro bg-blanco-tarjeta py-1 shadow-lg">
                                 {% for estudiante in estudiantes_disponibles %}
@@ -77,6 +189,10 @@
                                 {% endfor %}
                             </div>
                         </div>
+                        <p id="error_estudiante" x-show="errores.estudiante" x-cloak class="mt-1.5 flex items-center gap-1 text-xs text-rojo-oscuro">
+                            <i data-lucide="alert-circle" class="h-3.5 w-3.5 shrink-0"></i>
+                            <span x-text="errores.estudiante"></span>
+                        </p>
                     </div>
 
                     <!-- Información del estudiante -->
@@ -134,9 +250,10 @@
                         </div>
                     </div>
 
-                    <!-- Periodo a justificar -->
+                    <!-- Fechas: en una justificación es un periodo; en un retiro, solo hoy (bloqueado) -->
                     <div>
-                        <label class="mb-1.5 block text-sm font-medium text-negro-texto">Periodo a justificar</label>
+                        <label class="mb-1.5 block text-sm font-medium text-negro-texto"
+                            x-text="tipo === 'retiro' ? 'Fecha del retiro' : 'Periodo a justificar'">{% if tipo == 'retiro' %}Fecha del retiro{% else %}Periodo a justificar{% endif %}</label>
 
                         <div class="grid grid-cols-2 gap-3">
                             <!-- Desde -->
@@ -144,25 +261,57 @@
                                 <label for="fecha_inicio" class="mb-1 flex flex-row items-center gap-1 text-xs font-medium text-gris-texto">
                                     <i data-lucide="calendar-days" class="pointer-events-none h-3 w-3 text-gris-texto"></i>
                                     Desde
-                                    <span class="text-rojo ml-0.5" aria-hidden="true" title="Campo obligatorio">*</span>
+                                    <span x-show="tipo !== 'retiro'" class="text-rojo ml-0.5" aria-hidden="true" title="Campo obligatorio">*</span>
+                                    <span x-show="tipo === 'retiro'" x-cloak class="inline-flex" title="Bloqueado: el retiro es solo de hoy">
+                                        <i data-lucide="lock" class="pointer-events-none h-3 w-3 text-gris-texto"></i>
+                                    </span>
                                 </label>
-                                <input type="date" name="fecha_inicio" required
-                                    class="w-full rounded-lg border border-gris-texto py-2.5 px-3 text-sm text-negro-texto
-                                    focus:border-azul focus:outline-none focus:ring-1 focus:ring-azul"
+                                <input type="date" id="fecha_inicio" name="fecha_inicio" required
+                                    x-model="desde" :disabled="tipo === 'retiro'"
+                                    @input="limpiar('fecha_inicio'); limpiar('fecha_fin')"
+                                    class="w-full rounded-lg border py-2.5 px-3 text-sm text-negro-texto focus:outline-none focus:ring-1
+                                    disabled:cursor-not-allowed disabled:bg-blanco-fondo disabled:text-gris-texto"
+                                    :class="errores.fecha_inicio ? 'border-rojo bg-rojo-claro focus:border-rojo focus:ring-rojo' : 'border-gris-texto focus:border-azul focus:ring-azul'"
+                                    :aria-invalid="errores.fecha_inicio ? 'true' : 'false'" aria-describedby="error_fecha_inicio"
                                 >
+                                <p id="error_fecha_inicio" x-show="errores.fecha_inicio" x-cloak class="mt-1.5 flex items-center gap-1 text-xs text-rojo-oscuro">
+                                    <i data-lucide="alert-circle" class="h-3.5 w-3.5 shrink-0"></i>
+                                    <span x-text="errores.fecha_inicio"></span>
+                                </p>
                             </div>
 
-                            <!-- Hasta -->
+                            <!-- Hasta (opcional: vacío = solo el día «Desde») -->
                             <div class="relative">
                                 <label for="fecha_fin" class="mb-1 flex flex-row items-center gap-1 text-xs font-medium text-gris-texto">
                                     <i data-lucide="calendar-days" class="pointer-events-none h-3 w-3 text-gris-texto"></i>
                                     Hasta
+                                    <span x-show="tipo === 'retiro'" x-cloak class="inline-flex" title="Bloqueado: el retiro es solo de hoy">
+                                        <i data-lucide="lock" class="pointer-events-none h-3 w-3 text-gris-texto"></i>
+                                    </span>
                                 </label>
-                                <input type="date" name="fecha_fin"
-                                    class="w-full rounded-lg border border-gris-texto py-2.5 px-3 text-sm text-negro-texto
-                                    focus:border-azul focus:outline-none focus:ring-1 focus:ring-azul"
+                                <input type="date" id="fecha_fin" name="fecha_fin"
+                                    x-model="hasta" :min="desde" :disabled="tipo === 'retiro'"
+                                    @input="limpiar('fecha_fin')"
+                                    class="w-full rounded-lg border py-2.5 px-3 text-sm text-negro-texto focus:outline-none focus:ring-1
+                                    disabled:cursor-not-allowed disabled:bg-blanco-fondo disabled:text-gris-texto"
+                                    :class="errores.fecha_fin ? 'border-rojo bg-rojo-claro focus:border-rojo focus:ring-rojo' : 'border-gris-texto focus:border-azul focus:ring-azul'"
+                                    :aria-invalid="errores.fecha_fin ? 'true' : 'false'" aria-describedby="error_fecha_fin"
                                 >
+                                <p id="error_fecha_fin" x-show="errores.fecha_fin" x-cloak class="mt-1.5 flex items-center gap-1 text-xs text-rojo-oscuro">
+                                    <i data-lucide="alert-circle" class="h-3.5 w-3.5 shrink-0"></i>
+                                    <span x-text="errores.fecha_fin"></span>
+                                </p>
                             </div>
+                        </div>
+
+                        <p x-show="tipo !== 'retiro'" x-cloak class="mt-2 text-xs text-gris-texto">
+                            Si dejas «Hasta» vacío, se justifica solo el día «Desde».
+                        </p>
+                        <div x-show="tipo === 'retiro'" x-cloak
+                            class="mt-3 flex items-center gap-2 rounded-lg bg-azul-fondo px-3 py-2 text-xs text-azul-oscuro"
+                        >
+                            <i data-lucide="info" class="h-4 w-4 shrink-0"></i>
+                            <p>El retiro se registra con la fecha de hoy, <span class="font-semibold" x-text="hoyFmt"></span>.</p>
                         </div>
                     </div>
                 </div>
@@ -176,10 +325,17 @@
                             <span class="text-rojo ml-0.5" aria-hidden="true" title="Campo obligatorio">*</span>
                         </label>
                         <input type="text" id="id_resumen" name="resumen" maxlength="120" required
+                            value="{{ valores.resumen }}" x-ref="resumen" @input="limpiar('resumen')"
                             placeholder="Ej. Cita al médico"
-                            class="w-full rounded-lg border border-gris-iconos py-2.5 px-3 text-sm text-negro-texto
-                            placeholder:text-gris-iconos focus:border-azul focus:outline-none focus:ring-1 focus:ring-azul"
+                            class="w-full rounded-lg border py-2.5 px-3 text-sm text-negro-texto
+                            placeholder:text-gris-iconos focus:outline-none focus:ring-1"
+                            :class="errores.resumen ? 'border-rojo bg-rojo-claro focus:border-rojo focus:ring-rojo' : 'border-gris-iconos focus:border-azul focus:ring-azul'"
+                            :aria-invalid="errores.resumen ? 'true' : 'false'" aria-describedby="error_resumen"
                         >
+                        <p id="error_resumen" x-show="errores.resumen" x-cloak class="mt-1.5 flex items-center gap-1 text-xs text-rojo-oscuro">
+                            <i data-lucide="alert-circle" class="h-3.5 w-3.5 shrink-0"></i>
+                            <span x-text="errores.resumen"></span>
+                        </p>
                     </div>
 
                     <!-- Detalle -->
@@ -192,7 +348,7 @@
                             placeholder="Ej. El estudiante justificó una ausencia de tres días por citas consecutivas al doctor en el horario matutino..."
                             class="w-full resize-none rounded-lg border border-gris-iconos py-2.5 px-3 text-sm text-negro-texto
                             placeholder:text-gris-iconos focus:border-azul focus:outline-none focus:ring-1 focus:ring-azul"
-                        ></textarea>
+                        >{{ valores.detalle }}</textarea>
                     </div>
                 </div>
             </div>
@@ -229,6 +385,14 @@
                     x-ref="inputArchivos"
                     @change="actualizarArchivos($event)"
                 >
+
+                <!-- Tras un error del servidor el navegador no conserva los archivos: se pide volver a elegirlos -->
+                <div x-show="adjuntosPerdidos > 0 && archivos.length === 0" x-cloak
+                    class="mt-3 flex items-start gap-3 rounded-lg bg-azul-fondo p-3 text-azul-oscuro"
+                >
+                    <i data-lucide="info" class="h-5 w-5 shrink-0 mt-0.5"></i>
+                    <p class="text-sm" x-text="textoAdjuntos"></p>
+                </div>
 
                 <!-- Tarjeta de error para archivos no admitidos -->
                 <div x-show="archivosInvalidos.length > 0" x-cloak
@@ -276,12 +440,14 @@
 
             <!-- Botón guardar -->
             <div class="flex justify-end">
-                <button type="submit"
+                <button type="submit" :disabled="enviando"
                     class="flex items-center gap-1.5 rounded-lg bg-azul px-5 py-2.5 text-sm font-semibold
-                    text-blanco transition-colors hover:bg-azul-oscuro"
+                    text-blanco transition-colors"
+                    :class="enviando ? 'cursor-wait opacity-70' : 'hover:bg-azul-oscuro'"
                 >
-                    <i data-lucide="save" class="h-4 w-4"></i>
-                    Guardar
+                    <span x-show="!enviando" class="inline-flex"><i data-lucide="save" class="h-4 w-4"></i></span>
+                    <span x-show="enviando" x-cloak class="inline-flex"><i data-lucide="loader-circle" class="h-4 w-4 animate-spin"></i></span>
+                    <span x-text="enviando ? 'Guardando…' : 'Guardar'">Guardar</span>
                 </button>
             </div>
         </form>
@@ -314,7 +480,10 @@
             selector.classList.toggle('hidden', visibles === 0 || idInput.value !== '');
         };
 
+        const avisarCambio = () => contenedor.dispatchEvent(new CustomEvent('estudiante-cambio', { bubbles: true }));
+
         buscador.addEventListener('input', function () {
+            avisarCambio();
             idInput.value = '';
             textoInput.value = buscador.value;
             datosEstudiante.classList.add('hidden');
@@ -326,6 +495,7 @@
 
         opciones.forEach((opcion) => {
             opcion.addEventListener('click', function () {
+                avisarCambio();
                 idInput.value = opcion.dataset.id;
                 buscador.value = `${opcion.dataset.nombre} · ${opcion.dataset.curso}`;
                 textoInput.value = opcion.dataset.nombre;
